@@ -7,6 +7,59 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-11-24
+
+### Changed
+
+- pi-durable 1.5.0 -> 1.6.0 (with the chord 1.6.0 it pulls in). chord moved
+  `Context`, `Draft`, `JsonValue` and `copyJson` off its root into
+  `@earendil-works/chord/context`, `/delta` and `/json`; imports were
+  relocated. A tool's `execute()` may now return a `ToolPark` (a sleeping or
+  waiting call) instead of a result, so curation's wrap widens to
+  `ToolExecutionResult | ToolPark` and a caller that reads a result field
+  handles the union.
+- Code-mode namespaces come from the extension that brings the tools
+  (`Extension.namespace`) instead of a `namespaces` array on the codemode
+  tool. All MCP tools group under one `mcp` namespace, because ext-mcp
+  registers every server's tools in a single extension; each tool keeps its
+  `<server>/<tool>` name, which carries the per-server provenance.
+- A stored commit is published only after its storage call settled, in line
+  order, so two views never show one commit apart.
+
+### Fixed
+
+- `read` no longer leaves a "this model does not support images" diagnostic
+  in a tool result after the conversation switched to a vision model. The
+  image is still replaced with a placeholder for a model without image
+  input, and `details.imageUnsupportedByModel` names such a model for UIs.
+- A host that crashed during a model request no longer resends it forever,
+  adding an aborted entry each time: the interrupted request counts as a
+  failed attempt under the retry policy, and the run ends with
+  `pi.live.runFailure` reason `interrupted` once no retry is left.
+- A retry-limited task ends visibly instead of parking forever: a tool call
+  ends with a `restart_limit` error result, a generation ends its run with a
+  `runFailure`, and an extension task is reported `task_faulted`.
+
+### Performance
+
+- A Session no longer holds its line while a commit is stored: commits that
+  arrive during a storage call go out together in the next one, each with
+  its own sequence. One Harness serving 128 conversations over a 4 ms
+  round-trip store went from about 5 to about 440 agent runs per second.
+- The scheduler's per-commit work no longer grows with the number of
+  conversations; it re-checks idleness only for the conversations above the
+  tasks that became live or ended, and keeps an expiry index for idle
+  contexts. 2,048 conversations went from 100 to 805 runs per second.
+- Streamed progress (a partial answer, running tool output) is stored with
+  the next commit that reads `pi.live` rather than on its own, cutting
+  storage transactions about 5.7x for turns with parallel tools. A crash
+  now loses up to about a second of streamed content instead of 100 ms;
+  `settings.progress.persistWithinMs` (default 1,000) bounds it, and `0`
+  restores the previous behaviour.
+- A streamed answer's partial commits append new text instead of copying
+  every growing string, and a long answer's watchers no longer hold a copy
+  of it per partial.
+
 ## [0.21.2] - 2026-11-19
 
 ### Changed
