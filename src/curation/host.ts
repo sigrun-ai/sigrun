@@ -18,7 +18,7 @@
  * to the documented members — never a re-implementation.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { AssistantEntry } from "@earendil-works/pi-durable";
 import type {

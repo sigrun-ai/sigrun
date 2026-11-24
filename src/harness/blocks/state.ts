@@ -21,7 +21,7 @@
  * never addressable in the child (their entry is not in its history).
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { defineDocFamily } from "@earendil-works/pi-durable";
 import type {
 	ConversationDocFamilyToken,

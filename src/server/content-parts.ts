@@ -18,7 +18,7 @@
  * returned content, so readers never need to parse model-facing markers.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ExecutionEnv, Result } from "@earendil-works/pi-durable/env";
 import type { FileError } from "@earendil-works/pi-durable/env";
 import type { TextContent, ImageContent } from "@earendil-works/pi-ai";

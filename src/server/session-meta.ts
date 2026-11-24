@@ -35,7 +35,7 @@
  * validator keeps rejecting them as `invalid_field`.
  */
 
-import type { Draft } from "@earendil-works/chord";
+import type { Draft } from "@earendil-works/chord/delta";
 import { defineDoc } from "@earendil-works/pi-durable";
 import { isSharing, type Sharing } from "@sigrun/shared/access";
 import type {

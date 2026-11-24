@@ -15,7 +15,7 @@
  * collector's delivery lane.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Harness, ReportTask } from "@earendil-works/pi-durable";
 import { patchJob } from "./docs.js";
 import { SCHEDULE_TASK_KIND } from "./task.js";

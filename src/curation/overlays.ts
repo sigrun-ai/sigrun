@@ -26,7 +26,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 import type { GitHistory } from "../history/git.js";
 import { curationDir, learnedSkillsDir } from "./paths.js";

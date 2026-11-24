@@ -17,8 +17,8 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { copyJson } from "@earendil-works/chord";
-import type { Context } from "@earendil-works/chord";
+import { copyJson } from "@earendil-works/chord/json";
+import type { Context } from "@earendil-works/chord/context";
 import {
 	AgentDoc,
 	configure,
@@ -40,7 +40,7 @@ import type {
 } from "@earendil-works/pi-durable";
 import type { ModelThinkingLevel } from "@earendil-works/pi-ai";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import {
 	accessOf,
 	isSharing,

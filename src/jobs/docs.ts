@@ -27,7 +27,8 @@
  * job's runs/revisions. Task records are never enumerated for listing.
  */
 
-import type { Context, Draft } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import type { Draft } from "@earendil-works/chord/delta";
 import {
 	defineDocFamily,
 	type Harness,

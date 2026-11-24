@@ -15,7 +15,7 @@
  * task enumeration.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Storage } from "@earendil-works/pi-durable";
 import { scanJobs } from "./docs.js";
 

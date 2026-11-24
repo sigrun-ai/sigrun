@@ -27,7 +27,7 @@
  * upstream coding tools.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import {
 	createBashTool,

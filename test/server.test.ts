@@ -32,9 +32,12 @@ import { createServer } from "../src/server/index.js";
 import { SCHEMA_VERSION } from "../src/server/schema-fixture.js";
 import { seededIdentity } from "./helpers/identity.js";
 import type { FastifyInstance } from "fastify";
+import { createRequire } from "node:module";
 
-/** The pi-durable version `GET /v1/meta` must report (pinned dependency). */
-const PI_DURABLE_VERSION = "1.5.0";
+/** The pi-durable version `GET /v1/meta` must report (read from the pin). */
+const PI_DURABLE_VERSION: string = createRequire(import.meta.url)(
+	"@earendil-works/pi-durable/package.json",
+).version as string;
 
 /** The test fixture extension package's entry (loader contract: default factory). */
 const FIXTURE_SPECIFIER = pathToFileURL(
@@ -215,7 +218,7 @@ describe("GET /v1/conversations/:id", () => {
 		const kinds = view.entries.map((entry: { kind: string }) => entry.kind);
 		expect(kinds).toContain("pi.user");
 		expect(kinds).toContain("pi.assistant");
-		// pi-durable 1.5.0's usage accounting reports the faux turn's prompt
+		// pi-durable's usage accounting reports the faux turn's prompt
 		// tokens as cache writes (input stays 0) — the settled-turn signal is
 		// totalTokens, provider-shaped token fields are upstream's own call.
 		expect(view.docs["pi.usage"].models["faux/m"].totalTokens).toBeGreaterThan(0);

@@ -76,21 +76,23 @@ const COLLISION_SPECIFIER = pathToFileURL(
 
 /**
  * The 1.4-era peer fixture (1.5.0 upgrade Task 6 / spec D3): its declared
- * peer range `1.3.0 || 1.4.0` excludes the 1.5.0 host, so the PRE-IMPORT
- * declared-peer guard quarantines it. Its index.js deliberately imports
- * `Type` from pi-ai, which throws at module evaluation on a 1.5.0 host —
- * that failure is the point: a peer-range quarantine message (not the
- * SyntaxError) proves the guard ran BEFORE the import. Do not "repair"
- * the fixture to a clean import; that would un-pin the ordering.
+ * peer range `1.3.0 || 1.4.0` excludes every current host, so the
+ * PRE-IMPORT declared-peer guard quarantines it. Its index.js deliberately
+ * imports `Type` from pi-ai, which throws at module evaluation on a host
+ * that no longer exports it — that failure is the point: a peer-range
+ * quarantine message (not the SyntaxError) proves the guard ran BEFORE the
+ * import. Do not "repair" the fixture to a clean import; that would
+ * un-pin the ordering.
  */
 const PEER_1_4_SPECIFIER = pathToFileURL(
 	join(import.meta.dirname, "fixtures", "fixture-peer-1-4", "index.js"),
 ).href;
 
 /**
- * The 1.5-era peer fixture: its declared peer range `~1.5.0` admits the
- * 1.5.0 host — the positive control proving the pre-import guard only
- * quarantines excluding ranges.
+ * The admitting peer fixture: its declared peer range is an open floor
+ * (`>=1.0.0`) that admits any current host — the positive control proving
+ * the pre-import guard only quarantines excluding ranges. An open floor,
+ * not a tilde, so this control does not rot on a host bump.
  */
 const PEER_1_5_SPECIFIER = pathToFileURL(
 	join(import.meta.dirname, "fixtures", "fixture-peer-1-5", "index.js"),
@@ -339,7 +341,9 @@ test("a declared Earendil peer range excluding the host quarantines; the healthy
 				{
 					name: specifier,
 					status: "quarantined",
-					error: "peer @earendil-works/pi-durable 1.3.0 excludes host 1.5.0",
+					error: expect.stringMatching(
+						/^peer @earendil-works\/pi-durable 1\.3\.0 excludes host \d+\.\d+\.\d+$/,
+					),
 				},
 				{ name: "sigrun-fixture-ext", status: "ok" },
 			]);
@@ -387,7 +391,9 @@ test("a dist-entry package's root peer manifest quarantines an excluding range",
 				{
 					name: specifier,
 					status: "quarantined",
-					error: "peer @earendil-works/pi-durable 1.3.0 excludes host 1.5.0",
+					error: expect.stringMatching(
+						/^peer @earendil-works\/pi-durable 1\.3\.0 excludes host \d+\.\d+\.\d+$/,
+					),
 				},
 			]);
 			expect(opened.registry.snapshot().extension("dist-peer-ext")).toBeUndefined();
@@ -433,7 +439,9 @@ test("a chord peer range excluding the host quarantines", async () => {
 				{
 					name: specifier,
 					status: "quarantined",
-					error: "peer @earendil-works/chord 1.3.0 excludes host 1.5.0",
+					error: expect.stringMatching(
+						/^peer @earendil-works\/chord 1\.3\.0 excludes host \d+\.\d+\.\d+$/,
+					),
 				},
 			]);
 		} finally {
@@ -475,9 +483,10 @@ test("an unparseable owning manifest passes the declared-peer guard", async () =
 });
 
 test.each([
-	["widened range", { "@earendil-works/pi-durable": "1.4.0 || 1.5.0" }],
-	// Review Focus 4: ^1.4.0 admits 1.5.0, so this is deliberately not quarantined.
-	["caret range", { "@earendil-works/pi-durable": "^1.4.0" }],
+	["widened range", { "@earendil-works/pi-durable": ">=1.0.0" }],
+	// A caret range admits every release of its major, so it is deliberately
+	// not quarantined however far the host has moved within 1.x.
+	["caret range", { "@earendil-works/pi-durable": "^1.0.0" }],
 	["wildcard", { "@earendil-works/pi-durable": "*" }],
 	["file specifier", { "@earendil-works/pi-durable": "file:../sigrun" }],
 	["unrelated exact pin", { typebox: "1.3.27" }],
@@ -525,7 +534,7 @@ test("a 1.4-era extension quarantines on its peer range before import", async ()
 	// D3 (1.5.0 upgrade): the declared-peer guard runs BEFORE the import —
 	// a 1.4-era extension's factory (which may destructure 1.4-era host
 	// shapes at module scope) never executes. fixture-peer-1-4's module-level
-	// `Type` import from pi-ai THROWS on evaluation (pi-ai 1.5.0 exports no
+	// `Type` import from pi-ai THROWS on evaluation (current pi-ai exports no
 	// Type), so the peer-range message asserted below — not a SyntaxError —
 	// is the proof of pre-import ordering; fixture-ext in the same load
 	// still reports ok.
@@ -541,7 +550,9 @@ test("a 1.4-era extension quarantines on its peer range before import", async ()
 				{
 					name: PEER_1_4_SPECIFIER,
 					status: "quarantined",
-					error: "peer @earendil-works/pi-durable 1.3.0 || 1.4.0 excludes host 1.5.0",
+					error: expect.stringMatching(
+						/^peer @earendil-works\/pi-durable 1\.3\.0 \|\| 1\.4\.0 excludes host \d+\.\d+\.\d+$/,
+					),
 				},
 				{ name: "sigrun-fixture-ext", status: "ok" },
 			]);
@@ -559,9 +570,9 @@ test("a 1.4-era extension quarantines on its peer range before import", async ()
 	}
 });
 
-test("a ~1.5.0 peer loads on a 1.5.0 host", async () => {
+test("an admitting peer range loads on this host", async () => {
 	// Positive control for the pre-import peer guard: fixture-peer-1-5
-	// declares ~1.5.0, which admits the running host — it must load ok.
+	// declares an open floor, which admits the running host — it must load ok.
 	const dir = await mkdtemp(join(tmpdir(), "sigrun-loader-preimport-peer-ok-"));
 	try {
 		const opened = await openHarness(configWith(dir), {

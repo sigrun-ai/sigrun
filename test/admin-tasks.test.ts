@@ -240,6 +240,9 @@ describe("GET /v1/admin/tasks?state=blocked", () => {
 			// (blocked: missing_task).
 			const sleeping = await opened.harness.getTask(taskId, BACKGROUND_CONTEXT);
 			if (sleeping?.state.status !== "sleeping") throw new Error("fixture: task not sleeping");
+			// 1.6.0 makes `until` optional (a sleep may wait for signals
+			// only); this fixture sleeps on a deadline.
+			if (sleeping.state.until === undefined) throw new Error("fixture: task sleeps without a deadline");
 			clock.set(sleeping.state.until + 1_000);
 			// Unregister the definition: the due task's blocked reason becomes
 			// missing_task (the registry no longer holds its kind).

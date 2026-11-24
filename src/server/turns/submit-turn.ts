@@ -12,7 +12,7 @@
  * note silently.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Conversation, Harness } from "@earendil-works/pi-durable";
 import { writePendingNote } from "../blocks/notes.js";
 

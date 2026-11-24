@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from "vitest";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { Harness, Storage, SubmissionId } from "@earendil-works/pi-durable";
 import type { JobRunWire } from "@sigrun/shared/jobs";
 import { EventBus, type RunSettledEvent } from "../src/harness/event-bus.js";

@@ -21,7 +21,7 @@
  *   call, so the ledger must be a durable doc).
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { defineDoc } from "@earendil-works/pi-durable";
 import type {
 	ConversationId,

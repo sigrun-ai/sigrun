@@ -47,7 +47,7 @@ import {
 	type TaskId,
 	type TaskRecord,
 } from "@earendil-works/pi-durable";
-import type { JsonValue } from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
 import type { JobSpec } from "@sigrun/shared/jobs";
 import { loadConfig, type SigrunConfig } from "../src/config.js";
 import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
@@ -322,6 +322,8 @@ async function waitSleeping(rig: TestRig, taskId: TaskId<void>): Promise<number>
 		`task ${String(taskId)} to sleep`,
 	);
 	if (entry?.state.kind !== "sleeping") throw new Error("unreachable");
+	// 1.6.0 makes `until` optional (a sleep may wait for signals only).
+	if (entry.state.until === undefined) throw new Error("unreachable: sleep without a deadline");
 	return entry.state.until;
 }
 

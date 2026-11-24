@@ -16,7 +16,7 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { ConversationId, Harness } from "@earendil-works/pi-durable";
 import { SessionMetaDoc } from "../server/session-meta.js";
 import type { EventBus } from "./event-bus.js";

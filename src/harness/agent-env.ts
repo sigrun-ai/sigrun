@@ -21,7 +21,7 @@
  *   users' workers.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type {
 	ExecutionError,
 	Result,

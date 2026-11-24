@@ -17,7 +17,7 @@
 
 import { defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
 import type { Extension, HookApi } from "@earendil-works/pi-durable";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { curationRun } from "./run-doc.js";
 
 /** The gate extension's registered name. */

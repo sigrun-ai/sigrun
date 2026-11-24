@@ -2,8 +2,10 @@
 	"name": "fixture-peer-1-5",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Test-fixture extension whose declared peer range (~1.5.0) admits a 1.5.0 host — the pre-import peer guard must let it load.",
+	"description": "Test-fixture extension whose declared peer range (>=1.0.0) admits any current host — the positive control proving the pre-import peer guard only quarantines excluding ranges (an open floor, so it never rots on a host bump).",
 	"type": "module",
 	"main": "index.js",
-	"peerDependencies": { "@earendil-works/pi-durable": "~1.5.0" }
+	"peerDependencies": {
+		"@earendil-works/pi-durable": ">=1.0.0"
+	}
 }

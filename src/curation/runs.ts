@@ -37,7 +37,7 @@
  * limits. (Deviation recorded in the A9 report — never silent.)
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
 	AgentDoc,

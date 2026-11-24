@@ -27,7 +27,7 @@ import { join } from "node:path";
 import http from "node:http";
 import { afterAll, describe, expect, test } from "vitest";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type {
 	Conversation,
 	ConversationId,

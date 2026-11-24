@@ -4,9 +4,9 @@
  * copy of any of them under node_modules is the silent-failure class the
  * loader's host-module version guard exists to catch — objects from a
  * duplicate module pass structural typing but never the host's identity
- * checks. pi-durable pins its @earendil-works family exactly (1.5.0), so a
- * caret-resolved second version beside them is a bump gone wrong, not a
- * benign extra.
+ * checks. sigrun pins its @earendil-works family exactly (see
+ * package.json), so a caret-resolved second version beside them is a bump
+ * gone wrong, not a benign extra.
  *
  * Walks the installed tree directly — the root node_modules, every
  * workspace package's node_modules, and every nested node_modules inside an
@@ -99,15 +99,31 @@ test("exactly one installed copy of each @earendil-works host module", async () 
 	}
 });
 
-test("the @earendil-works host modules are installed at 1.5.0", async () => {
+test("the @earendil-works host modules are installed at the declared pin", async () => {
+	// Compare against package.json rather than a literal, so a deliberate
+	// bump does not leave this contract asserting the previous version.
+	// The pin lives in sigrun's dependencies, or — for a module sigrun only
+	// receives transitively, pi-codemode — in its carrier's manifest. Either
+	// way the installed version must equal the pin.
+	const root = JSON.parse(
+		await readFile(join(REPO_ROOT, "package.json"), "utf8"),
+	) as { dependencies: Record<string, string> };
+	const carrier = JSON.parse(
+		await readFile(
+			join(REPO_ROOT, "node_modules", "@earendil-works", "pi-durable", "package.json"),
+			"utf8",
+		),
+	) as { dependencies: Record<string, string> };
 	for (const moduleName of HOST_MODULES) {
+		const declared = root.dependencies[moduleName] ?? carrier.dependencies[moduleName];
+		expect(declared, `${moduleName} is a pinned dependency`).toBeDefined();
 		const copies = await installedCopies(moduleName);
 		expect(copies.length, moduleName).toBeGreaterThan(0);
 		for (const manifest of copies) {
 			const pkg = JSON.parse(await readFile(manifest, "utf8")) as {
 				version: string;
 			};
-			expect(pkg.version, manifest).toBe("1.5.0");
+			expect(pkg.version, manifest).toBe(declared);
 		}
 	}
 });

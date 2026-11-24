@@ -46,7 +46,7 @@ import type {
 	ToolExecutionResult,
 	ToolHookCall,
 } from "@earendil-works/pi-durable";
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type { HookApi } from "@earendil-works/pi-durable";
 
 /** The cap extension's registered name. */

@@ -23,7 +23,7 @@
  * per spec §6.1 P5 — the audit record is the change feed).
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import type {
 	ConversationId,
 	DocumentReader,

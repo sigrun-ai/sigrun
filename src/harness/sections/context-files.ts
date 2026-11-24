@@ -24,7 +24,7 @@
  * dist/harness/prompt.js renderSections).
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { defineExtension, section } from "@earendil-works/pi-durable";
 import type { PromptInput } from "@earendil-works/pi-durable";
 

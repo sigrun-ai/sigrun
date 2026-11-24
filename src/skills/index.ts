@@ -61,7 +61,7 @@
  * extension loader.
  */
 
-import type { Context } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
 import { Type } from "typebox";
 import {
 	defineExtension,

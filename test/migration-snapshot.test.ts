@@ -33,6 +33,7 @@ import {
 	fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
+import { createRequire } from "node:module";
 import { loadConfig } from "../src/config.js";
 import { openHarness } from "../src/harness/boot.js";
 import {
@@ -95,6 +96,11 @@ function snapshots(dir: string): Promise<string[]> {
 		names.filter((name) => name.includes(".pre-durable-schema-v")),
 	);
 }
+
+/** The running pi-durable version — the snapshot name and marker both track it. */
+const DURABLE_VERSION: string = createRequire(import.meta.url)(
+	"@earendil-works/pi-durable/package.json",
+).version as string;
 
 /** pi-durable minor-upgrade snapshots (1.5.0 upgrade Task 6 / spec D4). */
 function upgradeSnapshots(dir: string): Promise<string[]> {
@@ -384,14 +390,16 @@ describe("snapshotBeforeDurableUpgrade", () => {
 		const log = opts();
 
 		const snapshot = await snapshotBeforeDurableUpgrade(storagePath, log.values);
-		expect(snapshot).toMatch(/\.pre-pi-durable-1\.5\.0-\d{8}T\d+Z\.bak$/);
+		expect(snapshot).toMatch(
+			new RegExp(`\\.pre-pi-durable-${DURABLE_VERSION.replaceAll(".", "\\.")}-\\d{8}T\\d+Z\\.bak$`),
+		);
 		// The injected clock (2026-10-28T12:34:56.789Z) makes the stamp exact.
 		expect(snapshot).toBe(
-			join(dir, "sigrun.db.pre-pi-durable-1.5.0-20261028T123456789Z.bak"),
+			join(dir, `sigrun.db.pre-pi-durable-${DURABLE_VERSION}-20261028T123456789Z.bak`),
 		);
 		expect(await readFile(storagePath)).toEqual(before);
 		expect(log.lines.join("\n")).toContain("unmarked");
-		expect(log.lines.join("\n")).toContain("1.5.0");
+		expect(log.lines.join("\n")).toContain(DURABLE_VERSION);
 
 		// After the marker is written (boot does this only after open
 		// succeeds), a second call sees the current version and skips.
@@ -415,14 +423,15 @@ describe("snapshotBeforeDurableUpgrade", () => {
 		await writeDurableVersionMarker(storagePath);
 		await expect(
 			readFile(`${storagePath}${DURABLE_VERSION_MARKER_SUFFIX}`, "utf8"),
-		).resolves.toBe("1.5.0");
+		).resolves.toBe(DURABLE_VERSION);
 	});
 
 	test("same minor is not snapshotted", async () => {
 		const dir = await tempDir();
 		const storagePath = join(dir, "sigrun.db");
 		await cp(FIXTURE_DB, storagePath);
-		await writeFile(`${storagePath}${DURABLE_VERSION_MARKER_SUFFIX}`, "1.5.0");
+		// A marker at the RUNNING version: same minor, so nothing to snapshot.
+		await writeFile(`${storagePath}${DURABLE_VERSION_MARKER_SUFFIX}`, DURABLE_VERSION);
 		await expect(
 			snapshotBeforeDurableUpgrade(storagePath, opts().values),
 		).resolves.toBeUndefined();

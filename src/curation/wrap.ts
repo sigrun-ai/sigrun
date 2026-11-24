@@ -38,8 +38,8 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { Context } from "@earendil-works/chord";
-import { copyJson } from "@earendil-works/chord";
+import type { Context } from "@earendil-works/chord/context";
+import { copyJson } from "@earendil-works/chord/json";
 import { defineDoc, LiveDoc } from "@earendil-works/pi-durable";
 import type {
 	Conversation,
@@ -47,6 +47,7 @@ import type {
 	SubmissionId,
 	ToolExecutionApi,
 	ToolExecutionResult,
+	ToolPark,
 	ToolRegistration,
 	Tx,
 } from "@earendil-works/pi-durable";
@@ -169,7 +170,7 @@ export function wrapCurationTool<Tool extends ToolRegistration>(
 			args: never,
 			api: ToolExecutionApi,
 			context: Context,
-		): Promise<ToolExecutionResult> {
+		): Promise<ToolExecutionResult | ToolPark> {
 			// 1. Inside a curator run the original runs untouched (the gate
 			//    owns the allow enforcement; the store user is the run's).
 			const run = await curationRun(api, api.conversationId, context);
