@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Jailed agent shells can write to the character devices again. `/dev/null`,
+  `/dev/zero`, `/dev/full`, `/dev/random` and `/dev/urandom` were granted
+  read-only, on the belief that a device's ordinary I/O survives a
+  read-only Landlock rule. It does not: opening a device for writing is a
+  `WRITE_FILE` open, so every `>/dev/null`, `2>/dev/null` and
+  `command -v x >/dev/null` failed with `EACCES`. The devices are now
+  granted writable. `/dev` itself stays read-only, so `/dev/shm` remains
+  denied. (The 0.2.1 entry below said "their ordinary I/O works"; that was
+  incorrect, and the test covering it could not tell a working `/dev/null`
+  from a broken one.)
+- Jailed agent shells can use `/tmp`. It was not in the writable set, so
+  `mktemp` and tools that hardcode `/tmp` failed; only `TMPDIR` was
+  writable. `/tmp` is now granted when no managed store sits under it (the
+  chart and compose layouts), and withheld otherwise.
+
 ## [0.22.0] - 2026-11-24
 
 ### Changed

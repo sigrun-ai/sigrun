@@ -284,39 +284,155 @@ fn run_refuses_an_abi_below_min_abi_without_executing() {
     );
 }
 
+/** Skip (return) when the running kernel cannot enforce Landlock, so a
+ * pre-ABI-6 host never reports a false pass or false fail. */
 #[cfg(target_os = "linux")]
-#[test]
-fn run_allows_the_device_directory_and_still_denies_other_writes() {
+fn landlock_abi_or_skip() -> Option<u64> {
+    use std::process::Command;
+
+    let probe = Command::new(env!("CARGO_BIN_EXE_sigrun-sandbox"))
+        .arg("probe")
+        .output()
+        .expect("probe should execute");
+    assert!(probe.status.success());
+    let probe: serde_json::Value =
+        serde_json::from_slice(&probe.stdout).expect("probe should emit JSON");
+    let abi = probe["abi"].as_u64().expect("probe should include an ABI");
+    if abi < 6 {
+        eprintln!(
+            "skipping Landlock enforcement test: running kernel supports ABI {abi}, need >= 6"
+        );
+        return None;
+    }
+    Some(abi)
+}
+
+/// Run `command` under `ro`/`rw` and return (exit_success, combined output).
+#[cfg(target_os = "linux")]
+fn run_jailed(ro: serde_json::Value, rw: serde_json::Value, command: &str) -> (bool, String) {
     use std::process::Command;
 
     let output = Command::new(env!("CARGO_BIN_EXE_sigrun-sandbox"))
-        .args([
-            "run",
-            "--",
-            "/bin/sh",
-            "-c",
-            "printf ok > /dev/null && printf denied > /dev/shm/sigrun-denied",
-        ])
+        .args(["run", "--", "/bin/sh", "-c", command])
         .env(
             "SIGRUN_SANDBOX_POLICY",
-            serde_json::to_string(&json!({
-                "ro": ["/bin", "/usr", "/lib", "/lib64", "/etc", "/dev", "/dev/null"],
-                "rw": [],
-                "minAbi": 6
-            }))
-            .expect("policy should serialize"),
+            serde_json::to_string(&json!({ "ro": ro, "rw": rw, "minAbi": 6 }))
+                .expect("policy should serialize"),
         )
         .output()
         .expect("sandboxed command should return");
+    let mut combined = String::from_utf8_lossy(&output.stdout).into_owned();
+    combined.push_str(&String::from_utf8_lossy(&output.stderr));
+    (output.status.success(), combined)
+}
 
-    assert!(
-        !output.status.success(),
-        "outside-device write must be denied"
+#[cfg(target_os = "linux")]
+#[test]
+fn run_allows_the_device_directory_and_still_denies_other_writes() {
+    if landlock_abi_or_skip().is_none() {
+        return;
+    }
+
+    // /dev read-only, nothing writable: /dev/shm stays denied. Each half is
+    // proven on its own, because one combined `a && b` command only shows
+    // that SOMETHING failed — it cannot tell a working /dev/null from a
+    // broken one.
+    let system = json!(["/bin", "/usr", "/lib", "/lib64", "/etc", "/dev"]);
+
+    let (ok, out) = run_jailed(
+        system.clone(),
+        json!([]),
+        "printf denied > /dev/shm/sigrun-denied",
     );
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!ok, "outside-device write must be denied: {out}");
     assert!(
-        stderr.contains("Permission denied"),
-        "unexpected stderr: {stderr}"
+        out.contains("/dev/shm/sigrun-denied") && out.contains("Permission denied"),
+        "denial must name the /dev/shm path: {out}"
+    );
+
+    let (ok, out) = run_jailed(system, json!([]), "mkdir /dev/shm/sigrun-denied-dir");
+    assert!(!ok, "outside-device mkdir must be denied: {out}");
+    // mkdir reports the errno without the path; the exit status is the proof.
+    assert!(
+        out.contains("Permission denied"),
+        "unexpected denial: {out}"
+    );
+}
+
+/// A character device takes ordinary read/write I/O, and opening one for
+/// writing is a WRITE_FILE open: a READ-ONLY rule on /dev/null makes every
+/// `>/dev/null` and `2>/dev/null` fail. Device nodes an agent may write must
+/// therefore be granted rw. This is the regression test for that bug.
+#[cfg(target_os = "linux")]
+#[test]
+fn writable_devices_take_redirects_and_stay_distinct_from_dev_shm() {
+    if landlock_abi_or_skip().is_none() {
+        return;
+    }
+
+    let ro = json!(["/bin", "/usr", "/lib", "/lib64", "/etc", "/dev"]);
+    let devices = json!([
+        "/dev/null",
+        "/dev/zero",
+        "/dev/full",
+        "/dev/random",
+        "/dev/urandom"
+    ]);
+
+    // The shell idioms that broke in production.
+    for command in [
+        "printf ok > /dev/null",
+        "command -v sh > /dev/null",
+        ": > /dev/null",
+    ] {
+        let (ok, out) = run_jailed(ro.clone(), devices.clone(), command);
+        assert!(ok, "must be allowed: {command}: {out}");
+    }
+
+    // `2>/dev/null` is the idiom that matters most: the failing command's own
+    // exit status is NOT what proves it. What proves it is that the stderr
+    // went into the device — nothing reaches the terminal — while the
+    // command still fails on its own terms. (When /dev/null is read-only the
+    // shell itself prints "cannot create /dev/null: Permission denied".)
+    let (ok, out) = run_jailed(
+        ro.clone(),
+        devices.clone(),
+        "ls /nonexistent-sigrun-sandbox 2>/dev/null",
+    );
+    assert!(!ok, "ls of a missing path must still fail: {ok}");
+    assert!(
+        out.is_empty(),
+        "stderr must be swallowed by /dev/null, got: {out}"
+    );
+
+    // Control: the SAME failing command WITHOUT the redirect must speak.
+    let (ok, out) = run_jailed(
+        ro.clone(),
+        devices.clone(),
+        "ls /nonexistent-sigrun-sandbox",
+    );
+    assert!(!ok, "ls of a missing path must still fail: {ok}");
+    assert!(
+        out.contains("No such file or directory"),
+        "control must show stderr without the redirect, got: {out}"
+    );
+
+    // Read side still works.
+    let (ok, out) = run_jailed(
+        ro.clone(),
+        devices.clone(),
+        "test -z \"$(head -c 4 /dev/urandom 2>&1 >/dev/null)\" && head -c 4 /dev/zero | od -An -tx1",
+    );
+    assert!(ok, "device reads must be allowed: {out}");
+    assert_eq!(out.trim(), "00 00 00 00", "unexpected read output: {out}");
+
+    // The reason /dev was made read-only in the first place must still hold
+    // once the devices are writable.
+    let (ok, out) = run_jailed(ro, devices, "printf denied > /dev/shm/sigrun-denied");
+    assert!(!ok, "/dev/shm write must stay denied: {out}");
+    assert!(
+        out.contains("Permission denied"),
+        "unexpected denial: {out}"
     );
 }
 
