@@ -454,6 +454,43 @@ describeKernel("real tools in real two-user conversations", () => {
 		await writeDenied(`/dev/shm/sigrun-boundary-${process.pid}`);
 	});
 
+	// The other half of the /dev contract, through the REAL bash tool of a
+	// jailed agent (not the helper directly): opening a character device for
+	// writing is a WRITE_FILE open, so a read-only rule broke every
+	// `>/dev/null` and `2>/dev/null`. This is the end-to-end regression test
+	// for that bug — the policy builder and the helper each have unit tests,
+	// but only this proves the join between them.
+	test("a jailed agent can redirect to /dev/null", async () => {
+		// Positive: the redirect itself succeeds and swallows the output.
+		const silenced = await bob.bash("printf loud > /dev/null; echo done");
+		expect(silenced.isError, silenced.text).toBe(false);
+		expect(silenced.text).toBe("done\n");
+
+		// The idiom that matters: a FAILING command's stderr goes into the
+		// device. Proven as a pair, so the test cannot pass vacuously — the
+		// same command must speak without the redirect.
+		const quiet = await bob.bash("ls /nonexistent-sigrun-boundary 2>/dev/null");
+		expect(quiet.isError, quiet.text).toBe(true);
+		expect(quiet.text).not.toContain("No such file");
+		const loud = await bob.bash("ls /nonexistent-sigrun-boundary");
+		expect(loud.isError, loud.text).toBe(true);
+		expect(loud.text).toContain("No such file");
+
+		// `command -v x >/dev/null`, the standard installed-check.
+		const probe = await bob.bash("command -v sh >/dev/null && echo found");
+		expect(probe.isError, probe.text).toBe(false);
+		expect(probe.text).toBe("found\n");
+	});
+
+	// The deployment fixture roots every store under os.tmpdir(), so the
+	// shared /tmp grant is withheld here by design (it would cover the
+	// stores). The agent's own TMPDIR is the per-user scratch dir instead.
+	test("a jailed agent has a writable TMPDIR", async () => {
+		const made = await bob.bash('d="$(mktemp -d)" && echo made > "$d/x" && cat "$d/x"');
+		expect(made.isError, made.text).toBe(false);
+		expect(made.text).toBe("made\n");
+	});
+
 	test("writes outside workspace, home and tmp fail", async () => {
 		await writeAllowed(join(deployment.bobWorkspace, "workspace-write.txt"));
 		await writeAllowed(join(bobHome, "home-write.txt"));

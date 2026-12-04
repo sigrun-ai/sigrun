@@ -31,16 +31,29 @@ async function tempDir(): Promise<string> {
 	return dir;
 }
 
+/** The character devices an agent shell must be able to WRITE: redirecting
+ * to /dev/null is an open(O_WRONLY), which Landlock gates on WRITE_FILE. */
+const WRITABLE_DEVICES = [
+	"/dev/null",
+	"/dev/zero",
+	"/dev/full",
+	"/dev/random",
+	"/dev/urandom",
+];
+
 function record(user = "alice"): DirectoryUser {
 	return { user, admin: false, createdAt: 1, source: "cli" };
 }
 
-async function fixture(): Promise<{
+/** A managed layout rooted at `base` — by default a fresh dir under
+ * os.tmpdir() (registered for cleanup). Pass `base` to place the stores
+ * somewhere else, e.g. outside /tmp; the caller then owns its removal. */
+async function fixture(base?: string): Promise<{
 	managed: ManagedPaths;
 	moduleTrees: string[];
 	coreRoot: string;
 }> {
-	const dir = await tempDir();
+	const dir = base === undefined ? await tempDir() : join(base, "layout");
 	const coreRoot = join(dir, "core");
 	const managed: ManagedPaths = {
 		roots: {
@@ -90,23 +103,24 @@ describe("buildUserPolicy", () => {
 		expect(result.policy.home).toBe(home);
 		expect(result.policy.tmp).toBe(tmp);
 		const jobs = managed.userAreas("alice") + "/jobs";
+		// This fixture roots every managed store under os.tmpdir(), so the
+		// shared /tmp grant is correctly withheld here (it would cover the
+		// stores); the non-/tmp fixture below covers the granted branch.
 		expect([...result.policy.rw].sort()).toEqual(
 			[
 				workspace,
 				home,
 				tmp,
 				jobs,
+				// Writing a character device is a WRITE_FILE open, so every device
+				// the agent may write (>/dev/null, 2>/dev/null) needs rw, not ro.
+				...WRITABLE_DEVICES,
 			].sort(),
 		);
 		expect(result.policy.rw).toEqual([...result.policy.rw].sort());
 		expect([...result.policy.ro].sort()).toEqual(
 			[
 				"/dev",
-				"/dev/null",
-				"/dev/zero",
-				"/dev/full",
-				"/dev/random",
-				"/dev/urandom",
 				"/dev/tty",
 				"/dev/pts",
 				"/usr",
@@ -142,6 +156,69 @@ describe("buildUserPolicy", () => {
 		expect(result.policy.uid).toBeUndefined();
 		expect(result.policy.gid).toBeUndefined();
 		expect(result.policy.groups).toBeUndefined();
+	});
+
+	// Regression: a read-only rule on a device node blocks `>/dev/null` and
+	// `2>/dev/null` (open for write = WRITE_FILE), which breaks nearly every
+	// shell idiom. A policy that merely LISTS the devices proves nothing.
+	test("every writable device is rw, never only ro; /tmp is withheld over stores", async () => {
+		const { managed, moduleTrees } = await fixture();
+		const result = policyFor(record(), { managed, moduleTrees });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		for (const device of WRITABLE_DEVICES) {
+			expect(result.policy.rw, `${device} must be writable`).toContain(device);
+			expect(result.policy.ro, `${device} must not be read-only`).not.toContain(device);
+		}
+		// The fixture lives under /tmp, so granting /tmp would hand every user
+		// a writable directory over the stores: withheld entirely, not ro.
+		expect(result.policy.rw).not.toContain("/tmp");
+		expect(result.policy.ro).not.toContain("/tmp");
+		// The reason devices were ever made read-only: /dev/shm must stay denied.
+		expect(result.policy.rw).not.toContain("/dev/shm");
+		expect(result.policy.ro).not.toContain("/dev/shm");
+	});
+
+	// The shipped layouts (chart PVC at /data, compose named volume) keep every
+	// store off /tmp, so the pod's /tmp emptyDir is granted: mktemp and scripts
+	// that hardcode /tmp work. Proven with a fixture outside os.tmpdir().
+	// This test must FAIL, never skip, if that fixture cannot be made: a skip
+	// here would read as green while the granted branch goes untested.
+	test("/tmp is granted rw when no managed root sits under it", async () => {
+		// A scratch location outside /tmp: the test file's own directory (the
+		// repo checkout), removed afterwards. Not os.tmpdir() — that is the
+		// very tree this test needs to be outside of.
+		const outside = await mkdtemp(join(import.meta.dirname, ".sandbox-policy-"));
+		cleanups.push(() => rm(outside, { recursive: true, force: true }));
+		const { managed, moduleTrees } = await fixture(outside);
+		expect(outside.startsWith(`${realpathSync(tmpdir())}/`)).toBe(false);
+		const result = policyFor(record(), { managed, moduleTrees });
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.policy.rw).toContain("/tmp");
+		expect(result.policy.ro).not.toContain("/tmp");
+		for (const device of WRITABLE_DEVICES) {
+			expect(result.policy.rw).toContain(device);
+		}
+	});
+
+	test("an osAccount user gets the same writable devices", async () => {
+		const { managed, moduleTrees } = await fixture();
+		const osHome = join(await tempDir(), "os-home");
+		await mkdir(osHome);
+		const result = policyFor(record("bob"), {
+			managed,
+			moduleTrees,
+			osAccount: { uid: 1001, gid: 1002, groups: [1002], home: osHome },
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		// This fixture is /tmp-rooted, so /tmp is withheld (see above); the
+		// devices are granted regardless of the osAccount switch.
+		for (const path of WRITABLE_DEVICES) {
+			expect(result.policy.rw).toContain(path);
+			expect(result.policy.ro).not.toContain(path);
+		}
 	});
 
 	test("creates workspace, home, jobs, and tmp as 0700, without creating grant paths", async () => {

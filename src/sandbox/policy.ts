@@ -220,6 +220,21 @@ function canonicalModuleTrees(
 	return { ok: true, paths };
 }
 
+/**
+ * Character devices an agent shell must be able to WRITE. Redirecting to
+ * /dev/null is open(O_WRONLY), gated by Landlock's WRITE_FILE right, so a
+ * read-only rule on these breaks `>/dev/null`, `2>/dev/null` and
+ * `command -v x >/dev/null`. They are device NODES (not directories), so a
+ * rule on one grants only file rights over that one node.
+ */
+const WRITABLE_DEVICES = [
+	"/dev/null",
+	"/dev/zero",
+	"/dev/full",
+	"/dev/random",
+	"/dev/urandom",
+];
+
 /** Build a user's grants and environment, or fail closed with the bad path. */
 export function buildUserPolicy(
 	record: DirectoryUser,
@@ -311,23 +326,37 @@ export function buildUserPolicy(
 		if (!result.ok) return invalidReason(grant.path, result.reason);
 		grants.push({ ...grant, path: result.realpath });
 	}
+	// The pod's /tmp is granted writable so tools that hardcode it work
+	// (see rw below). It must not overlap any managed root: a store or the
+	// core install under /tmp would make one shared, all-users-writable
+	// directory cover another user's workspace, the database or the running
+	// code. No shipped layout does this (roots live on the data volume), so
+	// rather than refusing the policy, such a layout simply goes without
+	// the /tmp grant and keeps behaving as it did before.
+	const sharedTmp: readonly string[] = protectedRuntimePath("/tmp", ctx.managed)
+		? []
+		: ["/tmp"];
+
 	const rw = sortedUnique([
 		realWorkspace,
 		...grants.flatMap((grant) => (grant.access === "rw" ? [grant.path] : [])),
 		realHome,
 		realTmp,
 		...(realJobs === undefined ? [] : [realJobs]),
-		// Device creation belongs to rw, but the selected devices' ordinary
-		// read/write I/O survives a read-only Landlock rule. rw stays empty
-		// except for workspace/home/jobs/tmp/grants so /dev/shm remains denied.
+		// The pod's /tmp, when it is safe to grant (see sharedTmp): tools that
+		// hardcode /tmp instead of honouring TMPDIR (mktemp without a template,
+		// scripts, build tools) need it writable. TMPDIR still points at the
+		// per-user scratch dir.
+		...sharedTmp,
+		// Opening a character device for writing is a WRITE_FILE open, which
+		// Landlock checks at open(2): a read-only rule makes every
+		// `>/dev/null` and `2>/dev/null` fail with EACCES. Device nodes are
+		// files, so a rule on them grants only file rights and cannot expose
+		// anything else under /dev.
+		...WRITABLE_DEVICES,
 	]);
 	const ro = sortedUnique([
 		"/dev",
-		"/dev/null",
-		"/dev/zero",
-		"/dev/full",
-		"/dev/random",
-		"/dev/urandom",
 		"/dev/tty",
 		"/dev/pts",
 		"/usr",
