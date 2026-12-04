@@ -1,3 +1,7 @@
+## [0.22.1] - 2026-12-04
+
+- Version-locked bump with the 0.22.1 core line (no changes).
+
 ## [0.22.0] - 2026-11-24
 
 - Version-locked bump with the 0.22.0 core line (no changes).
