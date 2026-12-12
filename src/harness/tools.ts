@@ -207,6 +207,18 @@ const MAX_WALK_DEPTH = 64;
 const GREP_LINE_LIMIT_CHARS = 300;
 /** Never traversed, never listed — git's own rule for `.git`. */
 const GIT_DIRECTORY = ".git";
+/**
+ * Sigrun's own scratch directory, under every workspace root. It holds spilled
+ * tool output, so a search must skip it exactly as it skips `.git`: otherwise
+ * every search drowns in spilled text and a grep matches the same huge file
+ * twice.
+ */
+export const SIGRUN_SCRATCH_DIRECTORY = ".sigrun";
+/** Directories no search tool ever descends into or lists. */
+const SKIPPED_DIRECTORIES: readonly string[] = [
+	GIT_DIRECTORY,
+	SIGRUN_SCRATCH_DIRECTORY,
+];
 
 /** An explicit tool error: text content the model can read and recover from. */
 function searchError(message: string): ToolExecutionResult {
@@ -383,9 +395,10 @@ interface WalkEntry {
 
 /**
  * Depth-first walk of `rootDir` through `env.listDir`, in sorted name order.
- * Prunes `.git`, ignored directories, and directories past the depth cap;
- * skips ignored files; does not descend into symlinks. The visitor returns
- * (or resolves) `false` to stop the whole walk — how result caps end it.
+ * Prunes `.git` and `.sigrun`, ignored directories, and directories past the
+ * depth cap; skips ignored files; does not descend into symlinks. The visitor
+ * returns (or resolves) `false` to stop the whole walk — how result caps end
+ * it.
  */
 async function walkTree(
 	env: ExecutionEnv,
@@ -416,7 +429,7 @@ async function walkTree(
 		);
 		const subdirs: { dir: string; relative: string; depth: number }[] = [];
 		for (const info of entries) {
-			if (info.name === GIT_DIRECTORY) continue;
+			if (SKIPPED_DIRECTORIES.includes(info.name)) continue;
 			const relative =
 				frame.relative === "" ? info.name : `${frame.relative}/${info.name}`;
 			const isDirectory = info.kind === "directory";
@@ -693,7 +706,7 @@ export const lsTool = defineTool({
 			.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 			.filter(
 				(info) =>
-					info.name !== GIT_DIRECTORY &&
+					!SKIPPED_DIRECTORIES.includes(info.name) &&
 					!isIgnoredPath(rules, info.name, info.kind === "directory"),
 			)
 			.map((info) => `${info.kind}\t${info.name}`);
