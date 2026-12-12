@@ -75,6 +75,7 @@
 		"@types/node": "^26.6.4",
 		"@types/semver": "^7.8.0",
 		"fast-check": "^4.10.2",
+		"pi-warden": "2.7.0",
 		"tsx": "^4.23.15",
 		"typescript": "^7.0.2",
 		"vitest": "^5.0.3",
