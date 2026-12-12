@@ -73,7 +73,12 @@ const EXCERPTS_HEADER = "Head and tail excerpts follow; they are not the complet
 const NO_EXCERPTS_SAVED = "No excerpts fit here; read the saved output in pages.";
 const NO_EXCERPTS_UNSAVED = "No excerpts are shown here, because the output was not saved.";
 const GIT_HINT = ".sigrun/ is scratch; add it to .git/info/exclude";
-const SAVED_GUIDANCE = "Narrow it with the tool's own filters or fields, or read the saved file in pages.";
+/**
+ * The narrowing sentence a notice carries when the tool has no hint of its
+ * own. `sigrun.tool-output-spill` re-exports it as `DEFAULT_SPILL_HINT`
+ * rather than restating the prose here: two copies of one sentence drift.
+ */
+export const SAVED_GUIDANCE = "Narrow it with the tool's own filters or fields, or read the saved file in pages.";
 const UNSAVED_GUIDANCE = "Narrow it with the tool's own filters or fields; the complete output is not in this conversation.";
 /** Slack so a rounding unit at a boundary cannot tip the notice over the cap. */
 const EXCERPT_MARGIN_BYTES = 16;
