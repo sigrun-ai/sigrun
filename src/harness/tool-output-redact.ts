@@ -151,7 +151,9 @@ export function planRedactChunks(
  *
  * `absent` (no provider installed) keeps the chunk's own text; `ok` with a
  * string `value.text` uses the returned text; anything else fails the whole
- * redaction, because a half-redacted spill is worse than none.
+ * redaction, because a half-redacted spill is worse than none. A failure's
+ * reason NAMES the provider: it is quoted in the model's notice and in the
+ * operator's once-per-reason warning, and neither is actionable without it.
  */
 export async function redactInChunks(
 	text: string,
@@ -184,14 +186,24 @@ export async function redactInChunks(
 			redacted.push((result.value as { text: string }).text);
 			continue;
 		}
+		// The provider is NAMED in every failure: the notice reports the reason,
+		// and an operator cannot fix a broken redactor they cannot identify.
+		// (`PublishedHookResult` carries `provider` on all three non-absent
+		// branches; dropping it made a fail-closed spill anonymous.)
 		if (result.status === "ok") {
-			return { ok: false, reason: "redaction provider ok: returned no text" };
+			return {
+				ok: false,
+				reason: `redaction provider ${result.provider} ok: returned no text`,
+			};
 		}
 		if (result.status === "failed") {
-			return { ok: false, reason: `redaction provider failed: ${result.reason}: ${result.error}` };
+			return {
+				ok: false,
+				reason: `redaction provider ${result.provider} failed: ${result.reason}: ${result.error}`,
+			};
 		}
 		const errors = result.errors.map((e) => `${e.path || "(root)"} ${e.message}`).join("; ");
-		return { ok: false, reason: `redaction provider rejected: ${errors}` };
+		return { ok: false, reason: `redaction provider ${result.provider} rejected: ${errors}` };
 	}
 
 	return { ok: true, text: redacted.join("\n"), chunks: chunks.length };
