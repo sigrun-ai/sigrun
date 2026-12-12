@@ -296,7 +296,14 @@ export async function bootDeployment(options?: { root?: string; storagePath?: st
 		tokens = JSON.parse(await readFile(tokenFixturePath, "utf8")) as { aliceToken: string; bobToken: string };
 	}
 	const settingsPath = join(configDir, "settings.json");
-	if (!existsSync(settingsPath)) await writeFile(settingsPath, '{"namingModel":false}\n');
+	// The auto-namer and the curator are BOTH disabled here: each is a
+	// background model caller, and every model call in this deployment
+	// shifts the ONE process-wide faux response queue that scripted turns
+	// depend on (see provider-entry.mjs). A curator loop-1 review fires
+	// after ~10 model calls and its internal run's call shifts an entry,
+	// so a later turn receives a final-text arm instead of its tool-call
+	// arm and the conversation yields no tool results at all.
+	if (!existsSync(settingsPath)) await writeFile(settingsPath, '{"namingModel":false,"builtinExtensions":{"curator":false}}\n');
 	const port = await reservePort();
 	const pidFile = join(root, `sigrun-server-${deploymentSequence++}.pid`);
 	const child = spawn("unshare", ["--user", "--map-root-user", "--pid", "--fork", "--mount-proc", process.execPath, "--import", "tsx", join(CORE_ROOT, "test", "sandbox-it", "server-entry.ts")], {
