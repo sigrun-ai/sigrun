@@ -2140,7 +2140,10 @@ export const redactText: PublishedHook = {
 		required: ["text", "tool"],
 	},
 	output: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
-	async run({ text }) {
+	// `PublishedHook["run"]` takes `payload: unknown` (the registry has
+	// already validated it against `input`), so destructure after a cast.
+	async run(payload) {
+		const { text } = payload as { text: string };
 		return { text: mask(text) };
 	},
 };
