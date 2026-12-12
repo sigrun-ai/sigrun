@@ -38,6 +38,18 @@
  * 4. `bytes` AND `lines` DESCRIBE THE RESULT AS THE TOOL RETURNED IT, not
  *    the redacted size — they say how much the model was not shown.
  *
+ * A FAILED SPILL IS VISIBLE TO THE OPERATOR, ONCE PER DISTINCT REASON. The
+ * model gets the failed notice; the server process additionally warns, so a
+ * permanently broken redaction provider (one that throws on every call, or
+ * returns the wrong shape) cannot disable the feature for every large result
+ * with nothing an operator would ever see. The Set is closure-owned, per
+ * installed extension, exactly like `gitHinted` in boot and
+ * `surfacesUnavailableLogged` in `seam-host.ts`: two boots in one process do
+ * not share it, and the second, real install of this extension starts clean.
+ * Deduplication is on the reason string alone — the same broken provider
+ * fails every tool the same way, and a warning per tool per call would bury
+ * the one that matters.
+ *
  * REDACTION IS ASKED FOR, NOT ASSUMED. The text goes through the published
  * hook `sigrun.redact-text` (provided by the warden, or by any extension,
  * or by nobody) before it is written, in line-based chunks — the registry
@@ -194,6 +206,10 @@ function reasonOf(error: unknown): string {
  * prompt bytes.
  */
 export function createToolOutputSpillExtension(deps: SpillHookDeps): Extension {
+	// Reasons already warned about, one entry per distinct string. Closure-owned
+	// (never module state), so each installed instance — and each boot in one
+	// process — warns on its own failures.
+	const failedReasonsWarned = new Set<string>();
 	return defineExtension({
 		name: TOOL_OUTPUT_SPILL_EXTENSION,
 		hooks: [
@@ -204,7 +220,7 @@ export function createToolOutputSpillExtension(deps: SpillHookDeps): Extension {
 					api: HookApi,
 					context: Context,
 				): Promise<ToolExecutionResult | undefined> {
-					return spill(call, result, api, context, deps);
+					return spill(call, result, api, context, deps, failedReasonsWarned);
 				},
 			}),
 		],
@@ -237,6 +253,7 @@ async function spill(
 	api: HookApi,
 	context: Context,
 	deps: SpillHookDeps,
+	failedReasonsWarned: Set<string>,
 ): Promise<ToolExecutionResult | undefined> {
 	// Rule 2: set only once redaction has returned its text. Until then a
 	// failure has no safe text to excerpt from, and the failed notice must
@@ -249,6 +266,13 @@ async function spill(
 
 	const failed = (reason: string): ToolExecutionResult | undefined => {
 		if (normalised === undefined) return undefined;
+		// The model gets the notice; the operator gets this, once per distinct
+		// reason. A provider that fails on every call would otherwise be silent
+		// in exactly the place a human could fix it.
+		if (!failedReasonsWarned.has(reason)) {
+			failedReasonsWarned.add(reason);
+			console.warn(`tool-output-spill: ${call.name}: ${reason}`);
+		}
 		// `redactedText` is assigned ONLY once redaction returned its text, so
 		// `?? ""` and the flag below agree by construction: no redacted text
 		// means no excerpts, and the input text is then never read.

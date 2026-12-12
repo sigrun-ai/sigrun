@@ -2087,6 +2087,132 @@ never selection-scoped, and the curator's review gate does not apply.
 Payload contracts form by popularity: the owner publishes a schema,
 competitors match it; a breaking change takes a new name.
 
+## Tool results over the cap: the spill, its hint table and its redaction hook
+
+pi-durable bounds a tool result's model-visible text at 50 KiB / 2000
+lines and keeps one text item when the join is over it, dropping the
+rest. Core answers with the **tool-output spill** (`sigrun.tool-output-spill`,
+a core-owned extension): an over-cap result's complete text is written to
+`<workspace>/.sigrun/tool-output/<conversation>/spill-<uuid>.txt`
+through the conversation's own execution environment (as the jailed
+user), and the model gets a notice with the path, head and tail
+excerpts, and a narrowing sentence. Files are kept; nothing prunes them.
+`codemode` and `read` handle their own overflow and are never touched.
+
+Two seams are yours: a **hint** you set for your own tool, and the
+**redaction provider** the spill calls before it writes.
+
+### `host.spillHints`: the narrowing sentence for your tool
+
+```ts
+// In your factory (or any later point: the table is read when a notice is built).
+host.spillHints.set("acme/list", "Pass filter and fields, and page with limit/offset.");
+```
+
+`get(tool)` / `set(tool, text)`: one global table keyed by tool name —
+a hint is a sentence about a tool, not about a user — and `set`
+replaces any earlier text for the same name. Use the name the model
+calls (`<server>/<tool>` for an MCP tool). A tool with no hint gets the
+default guidance sentence. The table does not police what you store: an
+empty string is stored and used, so register a real sentence, or register
+nothing and let the default stand (this is why `@sigrun/ext-mcp` ignores
+a blank `spillHint`). A rig with no host bridge has no table, so `set` is
+a no-op there and a fixture still loads.
+
+The table is shared by the extension instance boot installs and the
+one it re-installs once the workspace and environment closures exist,
+so a hint set during your factory body is the hint the spill reads.
+
+### `sigrun.redact-text`: the provider the spill asks to mask secrets
+
+Core's spill is the first core consumer of a published hook. **The name
+and its payload shape are fixed by core** — publish exactly this:
+
+```ts
+import type { PublishedHook } from "@sigrun/sigrun/extension";
+
+export const redactText: PublishedHook = {
+	name: "sigrun.redact-text",
+	description: "Mask secrets in a tool result's text before it is written to a file.",
+	input: {
+		type: "object",
+		properties: { text: { type: "string" }, tool: { type: "string" } },
+		required: ["text", "tool"],
+	},
+	output: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+	async run({ text }) {
+		return { text: mask(text) };
+	},
+};
+```
+
+- **Input** `{ text, tool }`: the text to mask, and the tool it came
+  from (the spill passes the model's own name for it; it is context, not
+  a directive). The call carries `conversationId`, so a provider may
+  resolve per-conversation state.
+- **Output** `{ text }`: the masked text. Anything else is a failure.
+
+The outcome decides the spill, and **an owner that deviates from this
+contract fails every spill**:
+
+| Result | What the spill does |
+|---|---|
+| `ok` with a string `value.text` | Writes the returned text. |
+| `absent` (nobody published the hook) | Writes the original text. Nothing was masking it either, so this is not a regression. |
+| `ok` with no `text`, `rejected`, or `failed` | **Nothing is written.** The model gets a pathless notice quoting the reason, and the server warns an operator once per distinct reason — both naming your extension. |
+
+That last row is why the contract is not advisory. A provider that
+exists and then throws, times out, or returns the wrong shape is the
+case where writing unredacted text would do exactly the harm the
+provider exists to prevent, so the spill fails closed. The notice reads
+like `It could not be saved (redaction provider acme/redactor failed:
+timeout: deadline).`, and the operator's line is
+`tool-output-spill: acme/list: redaction provider acme/redactor failed: …`
+— the extension named is the registry's owner for the hook, so an
+operator can go straight to it.
+
+**Ownership.** One owner per name: configured extensions in
+`extensions[]` order, then built-ins, the first winning. The shadowed
+provider still loads; boot warns once, naming both. `@sigrun/warden`
+publishes this hook from its own `extensions[]` entry, so an entry listed
+BEFORE it that publishes the same name takes the seam — and a core
+built-in that ever published it would lose to any configured entry.
+**Providers do not compose** — one owner masks, or nobody does.
+`GET /v1/meta`'s `publishedHooks` names the owner and any shadowed
+extension, which is where to look when a notice names a provider you did
+not expect.
+
+### What a provider must do about multi-line secrets (core chunks on lines)
+
+The registry rejects a payload or a result whose escaped JSON exceeds
+1 MiB, and a spilled result routinely is larger, so **the spill calls
+your hook once per chunk of whole lines** — planned to about 768 KiB of
+escaped JSON each, checked against the real cap before the call — and
+joins the answers with a newline. A chunk never ends between a
+multi-line block's `BEGIN` and `END` marker lines.
+
+That gives you a contract to keep: **mask a multi-line secret whole, in
+one call, delimited by its `BEGIN` and `END` marker lines** (the PEM
+shape). The spill will not hand you the block split across two calls, so
+a pattern that anchors on the marker pair sees the block intact and
+nothing leaks. A provider whose multi-line rule is not delimited by
+`BEGIN`/`END` lines must chunk the text itself or publish nothing — the
+seam cannot guarantee it gets a block whole.
+
+Two stated limits, so you can judge your own provider:
+
+- The spill does not police a provider that rewrites newlines or
+  otherwise breaks line structure. Its output is what gets written.
+- A single line (or single block) too large for the 1 MiB channel is
+  refused: the spill fails, nothing is written, and the notice says the
+  chunk was too large. That chunk cannot be split without breaking
+  redaction, so this is the one size limit — and it is large.
+
+Cost matters too: pi-warden's URL-with-credentials rule is quadratic on
+a long unbroken run with no whitespace, `:` or `/`, so a base64-like
+single line can reach the hook deadline and fail the spill closed.
+Ordinary JSON is fast.
+
 ## Prompt sections: six keys are reserved
 
 pi-durable composes the system message from **sections** — a key plus

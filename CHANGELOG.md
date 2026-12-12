@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A tool result over 50 KiB or 2000 lines is no longer cut: its complete
+  text is written to `<workspace>/.sigrun/tool-output/<conversation>/` and
+  the model gets a notice naming the path, with head and tail excerpts and
+  guidance on narrowing the next call. The text passes through the
+  published hook `sigrun.redact-text` in line-based chunks before it is
+  written — `@sigrun/warden` provides that hook; with no provider nothing
+  is redacted, and a provider that exists and fails means nothing is
+  written (the notice then carries no path). A nested (codemode) call to
+  a schema-less tool receives the notice text. An extension can set the
+  narrowing sentence for its own tool through `host.spillHints.set`.
+  `find`, `grep` and `ls` skip `.sigrun`. A result whose single line is
+  too large for the redaction channel is refused rather than half-masked,
+  and a failed spill warns an operator once per distinct reason.
+
 ## [0.22.1] - 2026-12-04
 
 ### Fixed
