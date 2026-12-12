@@ -41,6 +41,10 @@ import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
 import type { ProviderContributor } from "../src/harness/providers/index.js";
 import { SessionMetaDoc } from "../src/server/session-meta.js";
 import { isInternal } from "../src/curation/internal.js";
+import { rebuildAgentWithGate } from "../src/curation/runs.js";
+import { CURATION_GATE_EXTENSION } from "../src/curation/gate.js";
+import { LEAN_RETRY_EXTENSION } from "../src/harness/lean-retry.js";
+import { TOOL_OUTPUT_SPILL_EXTENSION } from "../src/harness/tool-output-spill.js";
 import { seededIdentity } from "./helpers/identity.js";
 
 /** The fixture-curation-target entry (the P9 vehicle). */
@@ -213,6 +217,49 @@ async function awaitFork(
 		await new Promise((resolve) => setTimeout(resolve, 20));
 	}
 }
+
+// ─── the cache-parity rebuild ──────────────────────────────────────────────
+
+describe("rebuildAgentWithGate (the cache-parity rebuild)", () => {
+	// The rebuild is where an internal run's agent is assembled from the
+	// parent's STORED selection. A stored ARRAY bypasses pi-durable's
+	// host-default getter (`selectExtensions` resolves an array verbatim),
+	// so the rebuild must append the core-owned names itself — the
+	// force-append rule, at a site no harness test covers.
+	test("an EXACT stored selection gains lean retry and the spill, gate last", () => {
+		const rebuilt = rebuildAgentWithGate({
+			extensions: ["fixture-curation-target"],
+		});
+		// An array, not an {add} edit: the parent pinned its selection.
+		expect(Array.isArray(rebuilt.extensions)).toBe(true);
+		const names = (rebuilt.extensions as readonly { name: string }[]).map(
+			(one) => one.name,
+		);
+		// Order matters: the spill is appended last so it sees text an
+		// earlier redaction pass already masked; the gate (hooks-only) closes
+		// the list.
+		expect(names).toEqual([
+			"fixture-curation-target",
+			LEAN_RETRY_EXTENSION,
+			TOOL_OUTPUT_SPILL_EXTENSION,
+			CURATION_GATE_EXTENSION,
+		]);
+	});
+
+	test("a selection that already names both keeps one copy of each", () => {
+		const rebuilt = rebuildAgentWithGate({
+			extensions: [LEAN_RETRY_EXTENSION, TOOL_OUTPUT_SPILL_EXTENSION],
+		});
+		const names = (rebuilt.extensions as readonly { name: string }[]).map(
+			(one) => one.name,
+		);
+		expect(names).toEqual([
+			LEAN_RETRY_EXTENSION,
+			TOOL_OUTPUT_SPILL_EXTENSION,
+			CURATION_GATE_EXTENSION,
+		]);
+	});
+});
 
 // ─── fork review ───────────────────────────────────────────────────────────
 

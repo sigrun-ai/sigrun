@@ -31,7 +31,7 @@ import {
 	fauxProvider,
 	fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import type { ConversationId, JsonObject } from "@earendil-works/pi-durable";
+import type { ConversationId, HarnessSettings, JsonObject } from "@earendil-works/pi-durable";
 import type { ResolvedExtensionInput } from "../src/harness/loader.js";
 import { loadConfig, type Env } from "../src/config.js";
 import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
@@ -41,6 +41,7 @@ import {
 	createToolResultCapExtension,
 } from "../src/harness/tool-result-cap.js";
 import { LEAN_RETRY_EXTENSION } from "../src/harness/lean-retry.js";
+import { TOOL_OUTPUT_SPILL_EXTENSION } from "../src/harness/tool-output-spill.js";
 import { createConversationOp, configureOp } from "../src/server/conversation-ops.js";
 import type { ServerContext } from "../src/server/context.js";
 import { seededIdentity } from "./helpers/identity.js";
@@ -55,7 +56,7 @@ afterAll(async () => {
 });
 
 /** Boot one hermetic harness with the big-details fixture tool installed. */
-async function boot(env: Env = {}): Promise<OpenedHarness> {
+async function boot(env: Env = {}, settings?: HarnessSettings): Promise<OpenedHarness> {
 	const dir = await mkdtemp(join(tmpdir(), "sigrun-details-cap-"));
 	// The tool result the model sees is tiny; only `details` is huge.
 	const faux = fauxProvider({
@@ -86,6 +87,7 @@ async function boot(env: Env = {}): Promise<OpenedHarness> {
 		builtins: false,
 		env: {},
 		settingsDir: dir,
+		...(settings === undefined ? {} : { settings }),
 		extensionEntries: [
 			{ name: "fixture-big-details", entry: FIXTURE_SPECIFIER } satisfies ResolvedExtensionInput,
 		],
@@ -220,19 +222,39 @@ describe("the cap and explicit selections", () => {
 	// that lost either would regain the crash or the silent cut. The raw
 	// `harness.createConversation` shape below is a direct harness call and
 	// does not route through those paths, so it shows neither append.
-	test("a caller-supplied HOST default still gets BOTH core-owned names appended", { timeout: 20_000 }, async () => {
+	test("a caller-supplied HOST default still gets ALL THREE core-owned names appended", { timeout: 20_000 }, async () => {
 		// The host default (`settings.extensions`) resolves through boot's
-		// getter, which appends the cap AND lean retry when the
-		// caller-supplied list omits either — an operator narrowing the
-		// default selection cannot accidentally unbound `details` nor
-		// disable the crash-recovery hook for every conversation.
-		const opened = await boot();
+		// getter, which appends the cap, lean retry AND the tool-output spill
+		// when the caller-supplied list omits any — an operator narrowing the
+		// default selection cannot accidentally unbound `details`, nor
+		// disable the crash-recovery hook, nor restore the silent cut for
+		// every conversation. The CALLER-supplied arm (a host list handed to
+		// `openHarness` as `settings.extensions`) is what this asserts: the
+		// wiring suite's boot-default test only reaches the
+		// `registry.installed()` arm.
+		const opened = await boot({}, {
+			// A caller-supplied host default that OMITS the cap and lean retry
+			// AND lists the spill in a non-final slot: the getter must append
+			// the first two and MOVE the spill last, which is what the
+			// `at(-1)` assertion below proves (a plain append would leave the
+			// spill first).
+			extensions: [
+				{ name: TOOL_OUTPUT_SPILL_EXTENSION },
+				{ name: "fixture-big-details" },
+			],
+		});
 		const agent = await opened.harness
 			.root(BACKGROUND_CONTEXT, { agent: { model: opened.defaultModel } })
 			.then((conversation) => conversation.agent(BACKGROUND_CONTEXT));
 		const names = agent.extensions.map((one) => one.name);
+		expect(names).toContain("fixture-big-details");
 		expect(names).toContain(TOOL_RESULT_CAP_EXTENSION);
 		expect(names).toContain(LEAN_RETRY_EXTENSION);
+		expect(names).toContain(TOOL_OUTPUT_SPILL_EXTENSION);
+		// Exactly once, and last: the getter filters the caller's slot out
+		// before pushing the installed extension back on the tail.
+		expect(names.filter((one) => one === TOOL_OUTPUT_SPILL_EXTENSION)).toHaveLength(1);
+		expect(names.at(-1)).toBe(TOOL_OUTPUT_SPILL_EXTENSION);
 	});
 
 	test("an EXACT conversation selection stays exact (cap-only opt-out)", { timeout: 20_000 }, async () => {
@@ -307,6 +329,11 @@ describe("the cap and explicit selections", () => {
 		const agent = await conversation.agent(BACKGROUND_CONTEXT);
 		const names = agent.extensions.map((one) => one.name);
 		expect(names).toContain(LEAN_RETRY_EXTENSION);
+		// The spill rides this resolution path too (configureOp's own
+		// force-append): without it a reconfigured conversation regains the
+		// silent cut. This is the assertion that fails if the append at
+		// conversation-ops.ts's `configureOp` site is deleted.
+		expect(names).toContain(TOOL_OUTPUT_SPILL_EXTENSION);
 		expect(names).toContain("fixture-big-details");
 		expect(names).not.toContain(TOOL_RESULT_CAP_EXTENSION);
 	});
