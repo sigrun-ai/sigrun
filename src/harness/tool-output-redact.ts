@@ -154,16 +154,26 @@ export function planRedactChunks(
  * redaction, because a half-redacted spill is worse than none. A failure's
  * reason NAMES the provider: it is quoted in the model's notice and in the
  * operator's once-per-reason warning, and neither is actionable without it.
+ *
+ * `masked` says whether a provider answered at all: `false` means every chunk
+ * came back `absent`, so the returned text is the input unchanged and nothing
+ * masked it anywhere. The caller needs that distinction because it decides
+ * whether text the hook re-emits BESIDE the spill may be emitted verbatim, or
+ * must be put through this same call first.
  */
 export async function redactInChunks(
 	text: string,
 	tool: string,
 	conversationId: ConversationId,
 	redact: RedactText,
-): Promise<{ ok: true; text: string; chunks: number } | { ok: false; reason: string }> {
+): Promise<
+	{ ok: true; text: string; chunks: number; masked: boolean } | { ok: false; reason: string }
+> {
 	const lines = text.split("\n");
 	const chunks = planRedactChunks(lines, PLANNED_TOOL_LENGTH);
 	const redacted: string[] = [];
+	// A provider answered any chunk: the text is the provider's output, not the input.
+	let masked = false;
 
 	for (const chunk of chunks) {
 		const chunkText = lines.slice(chunk.first, chunk.endLine).join("\n");
@@ -183,6 +193,7 @@ export async function redactInChunks(
 			continue;
 		}
 		if (result.status === "ok" && typeof (result.value as { text?: unknown } | null)?.text === "string") {
+			masked = true;
 			redacted.push((result.value as { text: string }).text);
 			continue;
 		}
@@ -206,5 +217,5 @@ export async function redactInChunks(
 		return { ok: false, reason: `redaction provider ${result.provider} rejected: ${errors}` };
 	}
 
-	return { ok: true, text: redacted.join("\n"), chunks: chunks.length };
+	return { ok: true, text: redacted.join("\n"), chunks: chunks.length, masked };
 }

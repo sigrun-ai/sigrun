@@ -17,9 +17,15 @@
  *    payload would lose every later block. Nothing at the hook can tell a
  *    tool's second block from a guard's appended warning (they have the
  *    same shape), so after replacing the text with the notice the hook
- *    re-appends every text part after the first, verbatim: a multi-block
- *    result appears twice (file and conversation), which is the accepted
- *    cost of never losing tool text. Non-text parts (images) stay in place.
+ *    re-appends every text part after the first: a multi-block result
+ *    appears twice (file and conversation), which is the accepted cost of
+ *    never losing tool text. **When a redaction provider answered, those
+ *    parts are re-appended REDACTED, and when redaction failed they are not
+ *    re-appended at all**: the parts are the same text the provider was
+ *    asked to mask, so re-appending them raw would print beside the notice
+ *    exactly what the notice was built to keep out. With no provider
+ *    (`absent`) nothing masked the payload either, so verbatim is not a
+ *    regression. Non-text parts (images) keep their place in the output.
  *
  * 2. EXCERPTS COME FROM THE REDACTED TEXT, AND ONLY WHEN REDACTION
  *    SUCCEEDED. A redaction failure means there is no safe text to
@@ -46,9 +52,12 @@
  * installed extension, exactly like `gitHinted` in boot and
  * `surfacesUnavailableLogged` in `seam-host.ts`: two boots in one process do
  * not share it, and the second, real install of this extension starts clean.
- * Deduplication is on the reason string alone — the same broken provider
- * fails every tool the same way, and a warning per tool per call would bury
- * the one that matters.
+ * Deduplication is on the reason string — the same broken provider fails every
+ * tool the same way, and a warning per tool per call would bury the one that
+ * matters — with the spill's per-call file name folded out of the key: a write
+ * failure carries the environment's message, which embeds `spill-<uuid>.txt`,
+ * and a new id per call would warn on every call for one persistent permission
+ * problem. A distinct provider failure still has a distinct key.
  *
  * REDACTION IS ASKED FOR, NOT ASSUMED. The text goes through the published
  * hook `sigrun.redact-text` (provided by the warden, or by any extension,
@@ -71,6 +80,7 @@ import {
 	defineExtension,
 	hook,
 	ToolTask,
+	type ConversationId,
 	type Extension,
 	type HookApi,
 	type ToolExecutionResult,
@@ -162,14 +172,14 @@ function partsOf(output: ToolExecutionResult["output"]): readonly ContentPart[] 
 	return Array.isArray(raw) ? (raw as ContentPart[]) : [];
 }
 
-/** The payload, the parts that follow the notice, and the non-text parts kept in place. */
+/** The payload, the parts that follow the notice, and the output's original part order. */
 interface NormalisedOutput {
 	/** Every text part joined with `""`: what pi-durable measures and bounds. */
 	readonly payload: string;
-	/** Text parts after the first, re-appended verbatim after the notice. */
+	/** Text parts after the first, as the tool returned them; see `redactedLaterParts`. */
 	readonly later: readonly string[];
-	/** Non-text parts (images), kept where they were. */
-	readonly images: readonly ContentPart[];
+	/** Every part, in the order the tool returned them: non-text parts keep their place. */
+	readonly parts: readonly ContentPart[];
 }
 
 /** `undefined` means "nothing to spill": no output, or no text in it at all. */
@@ -180,7 +190,7 @@ function normaliseOutput(output: ToolExecutionResult["output"]): NormalisedOutpu
 	return {
 		payload: texts.join(""),
 		later: texts.slice(1),
-		images: parts.filter((part) => !isTextPart(part)),
+		parts,
 	};
 }
 
@@ -199,6 +209,48 @@ function measureOthers(later: readonly string[]): { otherBytes: number; otherLin
 /** A thrown value's message, safe to put in a clamped notice line. */
 function reasonOf(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The dedupe key for the operator's warning: the reason with the spill's
+ * per-call file name folded out. A write failure carries the environment's
+ * message, which embeds `spill-<uuid>.txt`; keyed on the raw string, one
+ * persistent permission problem would warn on every call. Provider failures
+ * name the provider and no uuid, so they keep warning once per distinct
+ * reason.
+ */
+function warnKey(reason: string): string {
+	return reason.replace(/spill-[0-9a-fA-F-]+\.txt/g, "spill-<id>.txt");
+}
+
+/**
+ * The text parts to re-append after the notice, already safe to show.
+ *
+ * `masked` is what `redactInChunks` reported for the payload: `true` means a
+ * provider answered, so the later parts are the same text it was asked to
+ * mask and each one goes through the same chunked redaction. `false` means
+ * every chunk came back `absent` — nothing masked the payload either, so
+ * verbatim is not a regression and costs no call. A failure here is a
+ * redaction failure: the caller fails the spill, writes nothing, and
+ * re-appends nothing.
+ */
+async function redactedLaterParts(
+	later: readonly string[],
+	masked: boolean,
+	tool: string,
+	conversationId: ConversationId,
+	redact: RedactText,
+): Promise<{ ok: true; texts: readonly string[] } | { ok: false; reason: string }> {
+	if (!masked) return { ok: true, texts: later };
+	const texts: string[] = [];
+	for (const text of later) {
+		// Each part is no larger than the payload, so this cannot plan chunks
+		// differently or trip the channel check the payload already passed.
+		const chunked = await redactInChunks(text, tool, conversationId, redact);
+		if (!chunked.ok) return { ok: false, reason: chunked.reason };
+		texts.push(chunked.text);
+	}
+	return { ok: true, texts };
 }
 
 /**
@@ -228,18 +280,33 @@ export function createToolOutputSpillExtension(deps: SpillHookDeps): Extension {
 }
 
 /**
- * Replace the result's text with a notice and keep everything else: the
- * images stay in place, the notice follows them, and the parts the tool did
- * not produce (a guard's appended warning) follow the notice verbatim.
+ * Replace every text part with the notice and keep everything else where it
+ * was: the notice sits at the FIRST text part's position, so a non-text part
+ * before the text stays before the notice and one after it stays after
+ * (spec section 1, step 6: images "stay in place"). `later` is the text parts
+ * after the first, already redacted (or verbatim under `absent`); they follow
+ * the notice, and are empty when redaction failed.
  */
 function replaced(
 	result: ToolExecutionResult,
 	normalised: NormalisedOutput,
 	notice: string,
+	later: readonly string[],
 ): ToolExecutionResult {
+	// `normaliseOutput` returns undefined without a text part, so `first` is a
+	// real index here; -1 is handled so the shape cannot silently change.
+	const first = normalised.parts.findIndex(isTextPart);
+	const before = first === -1 ? [] : normalised.parts.slice(0, first);
+	const after = first === -1 ? normalised.parts : normalised.parts.slice(first + 1);
 	return {
 		...result,
-		output: [...normalised.images, { type: "text", text: notice }, ...normalised.later.map((text) => ({ type: "text" as const, text }))],
+		output: [
+			...before,
+			{ type: "text", text: notice },
+			// Text parts are replaced by the one notice above, never emitted twice.
+			...after.filter((part) => !isTextPart(part)),
+			...later.map((text) => ({ type: "text" as const, text })),
+		],
 	};
 }
 
@@ -263,14 +330,21 @@ async function spill(
 	let normalised: NormalisedOutput | undefined;
 	let measured = { bytes: 0, lines: 0 };
 	let others = { otherBytes: 0, otherLines: 0 };
+	// The text parts after the first, as they will be re-appended: verbatim
+	// when nothing masked the payload, the provider's own text when it did.
+	// Empty after a failure, so a failed spill re-appends nothing.
+	let laterParts: readonly string[] = [];
 
 	const failed = (reason: string): ToolExecutionResult | undefined => {
 		if (normalised === undefined) return undefined;
 		// The model gets the notice; the operator gets this, once per distinct
 		// reason. A provider that fails on every call would otherwise be silent
-		// in exactly the place a human could fix it.
-		if (!failedReasonsWarned.has(reason)) {
-			failedReasonsWarned.add(reason);
+		// in exactly the place a human could fix it. Keyed on the reason with
+		// the per-call file name folded out, so one persistent write problem
+		// warns once rather than on every call.
+		const key = warnKey(reason);
+		if (!failedReasonsWarned.has(key)) {
+			failedReasonsWarned.add(key);
 			console.warn(`tool-output-spill: ${call.name}: ${reason}`);
 		}
 		// `redactedText` is assigned ONLY once redaction returned its text, so
@@ -291,7 +365,7 @@ async function spill(
 			reason,
 			{ excerpts: redactionSucceeded },
 		);
-		return replaced(result, normalised, notice);
+		return replaced(result, normalised, notice, laterParts);
 	};
 
 	try {
@@ -301,15 +375,31 @@ async function spill(
 		// Rule 4: the honest size, taken from the result as the tool returned
 		// it — before redaction and before any replacement.
 		measured = measureToolOutput(normalised.payload);
-		others = measureOthers(normalised.later);
 		if (!exceedsToolOutput(normalised.payload)) return undefined;
 
 		const chunked = await redactInChunks(normalised.payload, call.name, api.conversationId, deps.redact);
 		// Anything but `ok`/`absent` is a failed spill: writing it unredacted
 		// would do the harm the provider exists to prevent.
 		if (!chunked.ok) return failed(chunked.reason);
+
+		// The later text parts are the same text the provider was asked to
+		// mask. Nothing is re-appended until they too are safe: with no
+		// provider (`absent`) verbatim costs no call; with one, each part goes
+		// through the same chunked redaction; and a failure here fails the
+		// spill, so nothing but the notice reaches the conversation.
+		const reAdded = await redactedLaterParts(normalised.later, chunked.masked, call.name, api.conversationId, deps.redact);
+		if (!reAdded.ok) return failed(reAdded.reason);
+		laterParts = reAdded.texts;
+		// Only once EVERY redaction has returned its text may the notice excerpt:
+		// a failure anywhere in step 3 is a redaction failure, and those carry no
+		// excerpts (spec section 1, step 8). Assigned together so the flag and the
+		// text cannot disagree.
 		redactedText = chunked.text;
 		redactionSucceeded = true;
+		// Budget the notice against what is ACTUALLY re-appended — the redacted
+		// parts — so a provider that shortens text does not shrink the excerpts
+		// for nothing, and one that lengthens it cannot overrun the cap.
+		others = measureOthers(laterParts);
 
 		const workspace = await deps.workspaceFor(api, context);
 		if (workspace === undefined) return failed("the conversation has no workspace");
@@ -340,7 +430,7 @@ async function spill(
 			gitHint: deps.gitHintNeeded(workspace),
 			...others,
 		});
-		return replaced(result, normalised, notice);
+		return replaced(result, normalised, notice, laterParts);
 	} catch (error) {
 		// Rule 3: a throw here (from a dependency, or from the notice
 		// builder) becomes the failed notice. The redaction flag decides

@@ -116,3 +116,19 @@ test("any chunk failure fails the whole redaction, carrying the provider's reaso
 	const result = await redactInChunks(rows(20000).join("\n"), "t", PIPELINE_ID, failing);
 	expect(result).toEqual({ ok: false, reason: expect.stringContaining("timeout") });
 });
+
+// The caller decides whether text re-emitted BESIDE the spill may go out
+// verbatim, and `masked` is that decision's only input: `false` means every
+// chunk came back `absent`, so nothing masked the payload either. Getting it
+// backwards either re-appends raw text beside a masked notice or pays a second
+// call to a provider that already said no one is home.
+test("masked reports whether a provider answered, separately from ok", async () => {
+	const text = rows(20).join("\n");
+	const absent = await redactInChunks(text, "t", PIPELINE_ID, async () => ({ status: "absent" }));
+	expect(absent.ok && absent.masked).toBe(false);
+	expect(absent.ok && absent.text).toBe(text);
+
+	const seam = realRedactSeam();
+	const answered = await redactInChunks(text, "t", PIPELINE_ID, seam.redact);
+	expect(answered.ok && answered.masked).toBe(true);
+});

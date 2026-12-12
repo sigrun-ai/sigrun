@@ -20,6 +20,11 @@ test("the notice with excerpts stays under both limits, by pi-durable's bounder,
 
 test("the size line and the path line are exactly what later tasks parse", () => {
 	const notice = buildSpillNotice("z".repeat(60_000), { tool: "t", bytes: 60_000, lines: 1, path: "/ws/.sigrun/tool-output/7/spill-a-b.txt" });
+	// The header line: the size sentence is the last thing before the closing bracket.
+	const header = notice.split("\n")[0] as string;
+	expect(header.endsWith(`${sizeSentence(60_000, 1)}]`)).toBe(true);
+	expect(header.startsWith("[Result too large for the conversation: ")).toBe(true);
+	expect(buildFailedSpillNotice("z", { tool: "t", bytes: 60_000, lines: 2 }, "why").split("\n")[0]).toContain(sizeSentence(60_000, 2));
 	expect(notice).toContain(sizeSentence(60_000, 1));                         // "60000 bytes, 1 line"
 	expect(notice).toContain(`${SPILLED_PATH_SENTENCE}/ws/.sigrun/tool-output/7/spill-a-b.txt\n`);
 	// The capture is the bare path: no trailing full stop, nothing after it on the line.

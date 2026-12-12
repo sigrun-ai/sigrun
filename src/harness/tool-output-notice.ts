@@ -15,7 +15,11 @@
  *
  * WHAT IS PART OF THE INTERFACE. Tasks 6 and 9 parse this text:
  *
- * - The header line ends with `sizeSentence(bytes, lines)`.
+ * - The header line ends with `]`, and the size sentence
+ *   (`sizeSentence(bytes, lines)`) is the last thing before it:
+ *   `[Result too large for the conversation: acme/list returned 60000
+ *   bytes, 1 line]`. Nothing parses the line's end; the bracket only makes
+ *   the bracket opened at `[Result` close.
  * - The line after it is `SPILLED_PATH_SENTENCE` + the path with nothing
  *   after the path and **no trailing full stop** (read with
  *   `/saved at (\S+)/m`). A pathless notice omits the line entirely.
