@@ -9,7 +9,7 @@
  */
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Models } from "@earendil-works/pi-ai/models";
 import {
@@ -103,6 +103,15 @@ import {
 	createLeanRetry,
 	LEAN_RETRY_EXTENSION,
 } from "./lean-retry.js";
+import {
+	createSpillHints,
+	createToolOutputSpillExtension,
+	TOOL_OUTPUT_SPILL_EXTENSION,
+	type SpillHookDeps,
+	type SpillHints,
+} from "./tool-output-spill.js";
+import { createSpillWriter } from "./tool-output-spill-store.js";
+import { REDACT_TEXT_HOOK, type RedactText } from "./tool-output-redact.js";
 import type { HostBridge } from "../server/host-bridge.js";
 import { contextFilesExtension } from "./sections/context-files.js";
 import { createJobStateExtension } from "./sections/job-state.js";
@@ -1516,6 +1525,44 @@ export async function openHarness(
 	// with the other core-owned entries. Its `afterTool` is a pure
 	// substitution on the result: no tools, no sections, no prompt bytes.
 	registry.install(createToolResultCapExtension(config.maxInlineFileBytes));
+	// Tool output spill (tool-output-spill): the hook that writes an
+	// over-cap result's text to the owner's workspace, redacted through the
+	// published hook `sigrun.redact-text`, and replaces the model-visible
+	// text with a notice naming the file. Installed HERE with placeholders,
+	// for the decision tool's reason: `workspaceService` and `envBuilder`
+	// are created LATER in boot, so the real closures cannot exist yet.
+	// Boot RE-INSTALLS the extension with them once they do
+	// (`registry.install` replaces a same-name extension in place); the
+	// hint table is what both instances share, so a factory-time
+	// `host.spillHints.set` (the MCP extension's per-tool hint) lands in
+	// the table the installed hook reads.
+	const spillHints: SpillHints = createSpillHints();
+	const spillWriter = createSpillWriter();
+	// The hint-once-per-workspace state: closure-owned here, never module
+	// state, so two boots in one process do not share it.
+	const gitHinted = new Set<string>();
+	// The placeholder closures can never run: this install happens BEFORE
+	// `Harness.open`, and the late fill below re-installs the extension with
+	// the real ones before the first task can invoke a hook. They fail
+	// closed anyway (the rule the real closures keep): nothing written on
+	// the paths this file cannot answer yet.
+	const spillExtension = (deps: Partial<SpillHookDeps>): ReturnType<typeof createToolOutputSpillExtension> =>
+		createToolOutputSpillExtension({
+			writer: spillWriter,
+			hints: spillHints,
+			redact: () =>
+				Promise.resolve({
+					status: "failed",
+					provider: "?",
+					reason: "threw",
+					error: "the spill hook ran before boot finished wiring it",
+				}),
+			envFor: () => Promise.resolve(undefined),
+			workspaceFor: () => Promise.resolve(undefined),
+			gitHintNeeded: () => false,
+			...deps,
+		});
+	registry.install(spillExtension({}));
 	// Lean retry (attachments Task 5, spec §4.6): the crash guard that makes
 	// the NEXT attempt of a crash-interrupted request skip extension
 	// `pi.generation` request hooks. The marker dir lives under
@@ -1757,6 +1804,10 @@ export async function openHarness(
 						publishedHooks: { current: publishedHooksSlot, ready: publishedHooksReady },
 						decisions: { current: decisionsSlot, ready: decisionsReady },
 						locality: localityRef,
+						// The ONE hint table boot created (the placeholder install
+						// above owns it): a factory-time `host.spillHints.set` lands in
+						// the table the installed spill hook reads.
+						spillHints,
 					}, undefined, settingsSlug);
 				if (priorHost !== undefined) host.rekey({ name: extensionName }, kinds);
 				// File under the final name only, and only once the load
@@ -2320,6 +2371,16 @@ export async function openHarness(
 		stopProviderRefresh();
 	};
 	// Every tool/file/upload/job env resolves through this one decision seam.
+	// The conversation's OWNER (the `SessionMeta.owner` seam): read here as a
+	// named binding because two call sites need the SAME answer — the
+	// workspace service's env resolution and the spill's `workspaceFor`. Not
+	// `ownerOfLocal` above, which is PROVIDER ownership.
+	const ownerOf = async (
+		conversationId: ConversationId,
+		read: import("@earendil-works/pi-durable").DocumentReader,
+		ctx: import("@earendil-works/chord/context").Context,
+	): Promise<string | undefined> =>
+		(await read.snapshot(SessionMetaDoc, conversationId, ctx))?.owner;
 	workspaceService = createWorkspaceService({
 		isolation: isolationState,
 		osUsers,
@@ -2327,11 +2388,49 @@ export async function openHarness(
 		directory: identity.users,
 		managed: managedPaths,
 		defaultWorkspacePath: config.workspace.path,
-		ownerOf: async (conversationId, read, ctx) =>
-			(await read.snapshot(SessionMetaDoc, conversationId, ctx))?.owner,
+		ownerOf,
 	});
 	const workspacePrefs = defaultWorkspacePrefs(config.workspace.path);
 	const envBuilder = toHarnessEnv(workspaceService, workspacePrefs);
+	// Tool output spill, the late fill (the decision tool's pattern): the
+	// placeholders installed beside the cap become the real hook now that
+	// `workspaceService` and `envBuilder` exist. `redact` calls the
+	// published hook `sigrun.redact-text` through the boot-built registry
+	// (the slot filled right after the loader returned) — awaiting
+	// `publishedHooksReady` first, because a provider may be loading still.
+	// A missing registry AFTER that is a FAILED call, never `absent`: an
+	// unready seam is not a deploy without a redactor, and writing the
+	// payload unredacted is exactly the harm the seam exists to prevent.
+	const redactViaRegistry: RedactText = async (payload, opts) => {
+		await publishedHooksReady;
+		const registry = publishedHooksSlot.registry;
+		if (registry === undefined) {
+			return {
+				status: "failed",
+				provider: "?",
+				reason: "threw",
+				error: "published hooks not built",
+			};
+		}
+		return registry.call(TOOL_OUTPUT_SPILL_EXTENSION, REDACT_TEXT_HOOK, payload, {
+			conversationId: opts.conversationId,
+		});
+	};
+	registry.install(
+		spillExtension({
+			redact: redactViaRegistry,
+			envFor: async (api, context) =>
+				await envBuilder({ conversationId: api.conversationId, read: api }, context),
+			workspaceFor: async (api, context) =>
+				workspaceService?.workspaceRoot(await ownerOf(api.conversationId, api, context)),
+			gitHintNeeded: (workspace) => {
+				if (!existsSync(join(workspace, ".git"))) return false;
+				if (gitHinted.has(workspace)) return false;
+				gitHinted.add(workspace);
+				return true;
+			},
+		}),
+	);
 	// The job runtime's env-builder binding resolves here (the placeholder
 	// the pre-open deps object needed): job-prompt expansion reads the
 	// conversation workspace through the SAME seam tool calls use.
@@ -2426,13 +2525,17 @@ export async function openHarness(
 					// caller-supplied list (a fixed-selection job or an internal
 					// run) must not be able to opt out of the tool-result cap, or
 					// `details` goes unbounded in exactly the conversations nobody
-					// is watching. Lean retry (attachments Task 5, spec §4.6) is
-					// the same class of core-owned invariant: a host crash during
-					// request preparation cannot be allowed to re-run the
-					// extension hook on every attempt without bound. Append BOTH
-					// core-owned names when absent — the installed extensions
-					// are the same objects the registry hands out, so a caller
-					// that already lists them is unaffected.
+					// is watching. Lean retry (attachments Task 5, spec §4.6) and
+					// the tool-output spill (tool-output-spill) are the same class
+					// of core-owned invariant: a host crash during request
+					// preparation cannot be allowed to re-run the extension hook on
+					// every attempt without bound, and a conversation that lost the
+					// spill would regain the silent cut. Append BOTH core-owned
+					// names when absent — the installed extensions are the same
+					// objects the registry hands out, so a caller that already
+					// lists them is unaffected. The SPILL is then MOVED to the end
+					// (not merely appended when absent): where it is last, the text
+					// it receives was already masked by an earlier redaction pass.
 					const result: typeof kept = [...kept];
 					if (!result.some((entry) => entry.name === TOOL_RESULT_CAP_EXTENSION)) {
 						const cap = registry
@@ -2445,6 +2548,16 @@ export async function openHarness(
 							.snapshot()
 							.extension(LEAN_RETRY_EXTENSION);
 						if (lean !== undefined) result.push(lean);
+					}
+					const spill = registry
+						.snapshot()
+						.extension(TOOL_OUTPUT_SPILL_EXTENSION);
+					if (spill !== undefined) {
+						const before = result.filter(
+							(entry) => entry.name !== TOOL_OUTPUT_SPILL_EXTENSION,
+						);
+						before.push(spill);
+						return before;
 					}
 					return result;
 				},

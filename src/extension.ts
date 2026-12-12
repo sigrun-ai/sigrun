@@ -2005,6 +2005,20 @@ export interface SigrunHost {
 	readonly curation: SigrunCurationHost;
 
 	/**
+	 * The narrowing hints the tool-output spill puts in its notice
+	 * (tool-output-spill): one sentence per tool name, set by the
+	 * extension that owns the tool. A hint is a sentence about a tool,
+	 * not about a user, so there is one map for the whole boot and
+	 * `set` replaces any earlier text for the same tool. The spill reads
+	 * it when it builds a notice; a tool with no hint gets the default
+	 * guidance sentence.
+	 */
+	readonly spillHints: {
+		get(tool: string): string | undefined;
+		set(tool: string, text: string): void;
+	};
+
+	/**
 	 * The published-hook surface (knowledge C7): look up a hook another
 	 * extension published (`get` returns `undefined` while loading is
 	 * still running and for unowned names) or call it through the core

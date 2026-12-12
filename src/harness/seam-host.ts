@@ -266,6 +266,12 @@ export interface SeamHost {
 	 * stamp the provisional.
 	 */
 	readonly publishedHooks: SigrunHost["publishedHooks"];
+	/**
+	 * The tool-output spill's narrowing hints (tool-output-spill): the ONE
+	 * map boot created, forwarded verbatim, so a hint an extension sets in
+	 * its factory is in the table the spill reads when it builds a notice.
+	 */
+	readonly spillHints: SigrunHost["spillHints"];
 	/** The served model catalog (gateway C4b): `GET /v1/models`' list. */
 	readonly models: SigrunHost["models"];
 	/** Decision providers (warden Task 5 — the decision-providers spec). */
@@ -437,6 +443,13 @@ export function createSeamHost(
 			readonly ready: Promise<unknown>;
 		};
 		readonly locality?: import("./locality.js").Locality;
+		/**
+		 * The tool-output spill's hint table (tool-output-spill): the ONE map
+		 * boot created, handed to every seam host so a hint an extension sets
+		 * in its factory is in the table the spill reads. Absent on a
+		 * bare-loader test rig (the seam is simply unpopulated then).
+		 */
+		readonly spillHints?: import("./tool-output-spill.js").SpillHints;
 	},
 	settingsNotice?: (
 		slug: string,
@@ -1411,6 +1424,19 @@ export function createSeamHost(
 				const registry = slot.current.registry;
 				if (registry === undefined) return { status: "absent" };
 				return registry.call(identity.name, name, payload, opts);
+			},
+		},
+
+		// Tool-output spill: the ONE hint table boot created, forwarded as the
+		// same instance (a hint an extension sets in its factory must be in the
+		// table the spill reads). A bare-loader rig has no table: `set` is then
+		// a no-op and `get` is undefined, so a fixture still loads.
+		spillHints: options?.spillHints ?? {
+			get() {
+				return undefined;
+			},
+			set() {
+				// no table on a bare-loader rig
 			},
 		},
 

@@ -213,6 +213,13 @@ describe("the tool-result details cap", () => {
 });
 
 describe("the cap and explicit selections", () => {
+	// THREE core-owned names, TWO rules (tool-output-spill Task 7). The cap
+	// stays HOST-DEFAULT-ONLY by design: an exact array may omit it, which is
+	// the recorded opt-out. Lean retry AND the tool-output spill ride every
+	// exact selection the server resolution paths produce — a conversation
+	// that lost either would regain the crash or the silent cut. The raw
+	// `harness.createConversation` shape below is a direct harness call and
+	// does not route through those paths, so it shows neither append.
 	test("a caller-supplied HOST default still gets BOTH core-owned names appended", { timeout: 20_000 }, async () => {
 		// The host default (`settings.extensions`) resolves through boot's
 		// getter, which appends the cap AND lean retry when the
@@ -237,11 +244,12 @@ describe("the cap and explicit selections", () => {
 		// An exact array is the deliberate opt-out seam FOR THE CAP —
 		// bounded consequences (details unbounded, nothing else). Named
 		// here so the boundary is explicit rather than assumed.
-		// NOTE the deliberate asymmetry: the lean-retry crash guard has
-		// NO such opt-out. It is force-appended to every exact selection
-		// the server resolution path produces (see the cases below); the
-		// raw `harness.createConversation` shape exercised here remains a
-		// direct harness call and does not route through that path.
+		// NOTE the deliberate asymmetry: lean retry and the tool-output
+		// spill have NO such opt-out. Both are force-appended to every
+		// exact selection the server resolution path produces (see the
+		// cases below); the raw `harness.createConversation` shape
+		// exercised here remains a direct harness call and does not route
+		// through that path.
 		const conversation = await opened.harness.createConversation(
 			{
 				ownership: { kind: "ownerless" },
@@ -258,10 +266,12 @@ describe("the cap and explicit selections", () => {
 	test("an exact selection through createConversationOp gains lean retry but NOT the cap", { timeout: 20_000 }, async () => {
 		// The server create op (`POST /v1/conversations` with
 		// `agent.extensions`) is one of the exact-array entry points named
-		// by the crash-guard ruling. Lean retry MUST ride the resolved
-		// selection or its afterResponse clear never runs for this
-		// conversation and the marker lingers forever. The cap stays
-		// host-default-only — an exact pin opts out of it deliberately.
+		// by the crash-guard and spill rulings. Lean retry AND the spill
+		// MUST ride the resolved selection: otherwise the afterResponse
+		// clear never runs for this conversation (the marker lingers
+		// forever) and the spill never sees the result (the silent cut
+		// back). The cap stays host-default-only — an exact pin opts out
+		// of it deliberately.
 		const opened = await boot();
 		const ctx = { opened } as unknown as ServerContext;
 		const created = await createConversationOp(ctx, {
