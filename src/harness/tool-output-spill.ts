@@ -27,6 +27,15 @@
  *    (`absent`) nothing masked the payload either, so verbatim is not a
  *    regression. Non-text parts (images) keep their place in the output.
  *
+ *    **Limit, stated rather than hidden:** the payload is the join, so the
+ *    file's redaction saw a multi-line secret whole; each re-appended part
+ *    is redacted on its own, where a block that BEGAN in an earlier part
+ *    has no `BEGIN` line and the provider's pair-anchored rule cannot
+ *    match. Such a block is masked in the file and not in that part. That
+ *    is still better than raw-beside-the-notice, and dropping the
+ *    re-append whenever anything was masked would lose the guard-warning
+ *    legibility the re-append exists for.
+ *
  * 2. EXCERPTS COME FROM THE REDACTED TEXT, AND ONLY WHEN REDACTION
  *    SUCCEEDED. A redaction failure means there is no safe text to
  *    excerpt: head and tail of the payload would print, in the very case
