@@ -52,22 +52,23 @@ import {
 } from "@earendil-works/pi-durable";
 
 /**
- * Resolve the lean-retry name for an exact (array) selection.
+ * Resolve a core-owned invariant name for an exact (array) selection.
  *
- * WHY THIS EXISTS. The lean-retry clear runs only where the core
- * extension is SELECTED. Host-default selections get the name appended
+ * WHY THIS EXISTS. A core-owned invariant's hook runs only where its
+ * extension is SELECTED. Host-default selections get the names appended
  * by boot's `settings.extensions` getter, but a conversation whose
  * stored `pi.agent.extensions` is an EXACT array is resolved verbatim
  * by pi-durable (`selectExtensions`, dist/harness/agent.js) — no host
  * getter call — so without this helper an exact-array conversation
  * would never clear its marker and the lean state would be unbounded.
  *
- * The tool-result cap deliberately keeps its exact-array opt-out seam;
- * the lean-retry crash guard has NO such opt-out — it is force-appended
- * to every exact selection the server's resolution paths produce
- * (create op, configure op, fork inheritance, curation's internal-run
- * rebuild). Callers must use THIS helper rather than re-implementing
- * the append, so the invariant stays single-sourced.
+ * THREE core names, TWO rules. The tool-result cap keeps its exact-array
+ * opt-out seam (host-default-only, deliberately). Lean retry (the crash
+ * guard) and the tool-output spill are HOST INVARIANTS with NO opt-out:
+ * both are force-appended to every exact selection the server's
+ * resolution paths produce (create op, configure op, fork inheritance,
+ * curation's internal-run rebuild). Callers must use THIS helper rather
+ * than re-implementing the append, so each invariant stays single-sourced.
  */
 export function appendNameIfAbsent(
 	names: readonly string[],

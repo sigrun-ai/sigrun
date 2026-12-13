@@ -58,6 +58,7 @@ import {
 	LEAN_RETRY_EXTENSION,
 	appendNameIfAbsent,
 } from "../harness/lean-retry.js";
+import { TOOL_OUTPUT_SPILL_EXTENSION } from "../harness/tool-output-spill.js";
 import {
 	ensureRequestId,
 	recordAuthor,
@@ -232,14 +233,18 @@ function resolveAgentSelection(
 		tools?: readonly ToolRegistration[];
 	} = {};
 	if (agent.extensions !== undefined) {
-		// The lean-retry crash guard is force-appended to EVERY exact
-		// selection: stored-array selections bypass the host-default getter
-		// entirely (pi-durable `selectExtensions` takes a stored array
-		// verbatim), so without this append the guard's `afterResponse`
-		// clear would never run for this conversation and the lean state
-		// would be unbounded. The tool-result cap keeps its documented
-		// opt-out seam — only lean retry rides every exact selection.
-		const names = appendNameIfAbsent(agent.extensions, LEAN_RETRY_EXTENSION);
+		// Lean retry and the tool-output spill are force-appended to EVERY
+		// exact selection: stored-array selections bypass the host-default
+		// getter entirely (pi-durable `selectExtensions` takes a stored array
+		// verbatim), so without these appends the crash guard's
+		// `afterResponse` clear would never run for this conversation (lean
+		// state unbounded) and the spill would never see the result (the
+		// silent cut back). The tool-result cap keeps its documented opt-out
+		// seam.
+		const names = appendNameIfAbsent(
+			appendNameIfAbsent(agent.extensions, LEAN_RETRY_EXTENSION),
+			TOOL_OUTPUT_SPILL_EXTENSION,
+		);
 		const extensions: Extension[] = [];
 		for (const name of names) {
 			const extension = snapshot.extension(name);
@@ -1091,15 +1096,16 @@ export async function configureOp(
 			...(extensions === undefined
 				? {}
 				: {
-						// Lean retry is force-appended to EVERY exact selection,
-						// including this edit: pi-durable's `selectExtensions`
-						// resolves stored arrays verbatim (no host getter), so
-						// the crash guard's `afterResponse` clear must ride the
-						// resulting list. The tool-result cap keeps its
-						// documented opt-out seam and is NOT appended.
+						// Lean retry and the tool-output spill are force-appended to
+						// EVERY exact selection, including this edit: pi-durable's
+						// `selectExtensions` resolves stored arrays verbatim (no host
+						// getter), so the crash guard's `afterResponse` clear and the
+						// spill's `afterTool` must ride the resulting list. The
+						// tool-result cap keeps its documented opt-out seam and is
+						// NOT appended.
 						extensions: appendNameIfAbsent(
-							extensions,
-							LEAN_RETRY_EXTENSION,
+							appendNameIfAbsent(extensions, LEAN_RETRY_EXTENSION),
+							TOOL_OUTPUT_SPILL_EXTENSION,
 						).map((name) => ({
 							name,
 						})),
@@ -1283,12 +1289,16 @@ export async function forkOp(
 	// Extension-shaped names and maps them back to strings; looking names
 	// up in the registry would silently drop unresolved/late-install names.
 	const inheritedExtensions = Array.isArray(inheritedSelection)
-		// Lean retry is force-appended when inheriting an exact stored
-		// selection: a pin that rides into the fork must still select the
-		// crash guard so its `afterResponse` clear runs. The tool-result
-		// cap's opt-out is preserved verbatim (an unforked exact array
-		// without the cap keeps it out).
-		? appendNameIfAbsent(inheritedSelection, LEAN_RETRY_EXTENSION).map(
+		// Lean retry and the tool-output spill are force-appended when
+		// inheriting an exact stored selection: a pin that rides into the fork
+		// must still select the crash guard (its `afterResponse` clear) and the
+		// spill (no silent cut back). The tool-result cap's opt-out is
+		// preserved verbatim (an unforked exact array without the cap keeps it
+		// out).
+		? appendNameIfAbsent(
+				appendNameIfAbsent(inheritedSelection, LEAN_RETRY_EXTENSION),
+				TOOL_OUTPUT_SPILL_EXTENSION,
+			).map(
 				(name) => ({ name }),
 			)
 		: inheritedSelection === undefined

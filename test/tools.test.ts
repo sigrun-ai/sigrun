@@ -595,6 +595,43 @@ describe("search tool edges (direct execution)", () => {
 			await cleanup();
 		}
 	});
+
+	test("find, grep and ls never traverse or list .sigrun", async () => {
+		const { api, dir, cleanup } = await tempEnv();
+		try {
+			// A scratch file that WOULD match every pattern below, plus a control
+			// outside .sigrun that must still be found — so a passing assertion
+			// cannot come from the walk finding nothing at all.
+			await mkdir(join(dir, ".sigrun", "tool-output", "7"), {
+				recursive: true,
+			});
+			await writeFile(
+				join(dir, ".sigrun", "tool-output", "7", "needle.txt"),
+				"needle in scratch\n",
+			);
+			await writeFile(join(dir, "needle-keep.txt"), "needle kept\n");
+
+			const found = resultOutput(
+				await findTool.execute({ pattern: "*.txt" }, api, BACKGROUND_CONTEXT),
+			);
+			expect(found).toContain("needle-keep.txt");
+			expect(found).not.toContain(".sigrun");
+
+			const grepped = resultOutput(
+				await grepTool.execute({ pattern: "needle" }, api, BACKGROUND_CONTEXT),
+			);
+			expect(grepped).toContain("needle-keep.txt");
+			expect(grepped).not.toContain(".sigrun");
+
+			const listed = resultOutput(
+				await lsTool.execute({ path: dir }, api, BACKGROUND_CONTEXT),
+			);
+			expect(listed).toContain("needle-keep.txt");
+			expect(listed).not.toContain(".sigrun");
+		} finally {
+			await cleanup();
+		}
+	});
 });
 
 // ---------------------------------------------------------------------------

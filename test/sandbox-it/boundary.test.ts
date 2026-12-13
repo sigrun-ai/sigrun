@@ -48,6 +48,7 @@ import {
 	probeSandbox,
 	namespaceUnavailableReason,
 	READ_PROBE,
+	shellQuote,
 	WORKER_PID_PROBE,
 	WRITE_PROBE,
 	type Deployment,
@@ -645,6 +646,26 @@ describeKernel("real tools in real two-user conversations", () => {
 			await direct.pool.stopAll();
 		}
 	});
+
+	// The spill writes through the conversation's OWN execution environment,
+	// so this is the only proof the write route works inside the Landlock
+	// jail: bob's jailed user gets an over-cap result, the notice names a
+	// file, and THAT user can read it back with `bash`.
+	test("a jailed agent gets a spill: the notice names a file it can read", async () => {
+		const bytes = 60 * 1024;
+		const result = await bob.run([{ name: "fixture-big-result", args: { bytes } }]);
+		expect(result[0]!.isError, result[0]!.text).toBe(false);
+		expect(result[0]!.text).toContain(".sigrun/tool-output/");
+		expect(result[0]!.text).toContain(`${bytes} bytes, 1 line`); // the size as the tool returned it
+		// Task 2 pins this sentence with NO trailing full stop, so the capture is the bare path.
+		const path = /saved at (\S+)/m.exec(result[0]!.text)?.[1];
+		expect(path, "notice must name the saved file").toBeDefined();
+		expect(path!.endsWith(".txt")).toBe(true);
+		const readBack = await bob.run([{ name: "bash", args: { command: `wc -c < ${shellQuote(path!)}` } }]);
+		expect(readBack[0]!.isError, readBack[0]!.text).toBe(false);
+		// The file holds the payload as returned: no provider is installed in this harness, so nothing is redacted.
+		expect(readBack[0]!.text.trim()).toBe(String(bytes));
+	}, 60_000);
 
 	test("a grant moved under a store root stops the worker with the validation reason", async () => {
 		const grantRoot = await mkdtemp(join(tmpdir(), "sigrun-moving-grant-"));

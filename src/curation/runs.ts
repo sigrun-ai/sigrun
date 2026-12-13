@@ -67,6 +67,7 @@ import {
 	LEAN_RETRY_EXTENSION,
 	appendNameIfAbsent,
 } from "../harness/lean-retry.js";
+import { TOOL_OUTPUT_SPILL_EXTENSION } from "../harness/tool-output-spill.js";
 import {
 	excludeInteractiveTools,
 	withoutInteractive,
@@ -175,14 +176,15 @@ export function rebuildAgentWithGate(
 		// later default change into this run).
 		rebuiltExtensions = { add: [gate] };
 	} else if (Array.isArray(extensions)) {
-		// Lean retry rides every exact selection (the crash-guard ruling):
-		// stored arrays bypass pi-durable's host-default getter, so the
-		// rebuild must append the lean-retry name itself — otherwise the
-		// run conversation would never clear its marker.
+		// Lean retry and the tool-output spill ride every exact selection (the
+		// crash-guard and spill rulings): stored arrays bypass pi-durable's
+		// host-default getter, so the rebuild must append both names itself —
+		// otherwise the run conversation would never clear its marker, and
+		// the internal run would regain the silent cut.
 		rebuiltExtensions = [
 			...appendNameIfAbsent(
-				extensions as string[],
-				LEAN_RETRY_EXTENSION,
+				appendNameIfAbsent(extensions as string[], LEAN_RETRY_EXTENSION),
+				TOOL_OUTPUT_SPILL_EXTENSION,
 			).map(named),
 			gate,
 		];
