@@ -203,7 +203,7 @@ export class AmbientChrome implements Component {
 		// The chrome's own frame width bounds the render; a bare read
 		// (statusline/footerLines callers without a frame) falls back to
 		// the regular-class width.
-		return renderBlock(root, ambientCtx(this.#theme)).render(width ?? 120);
+		return [...renderBlock(root, ambientCtx(this.#theme)).render(width ?? 120)];
 	}
 
 	/** The one-line text of a status/footer body (a single markdown or a

@@ -883,7 +883,7 @@ export class ConversationPane implements Component {
 	}
 
 	render(width: number): string[] {
-		const lines = this.#container.render(width);
+		const lines = [...this.#container.render(width)];
 		this.#recordRanges(lines, width);
 		return this.#decorate(lines, width);
 	}

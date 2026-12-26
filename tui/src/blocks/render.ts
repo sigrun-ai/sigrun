@@ -66,7 +66,7 @@ class WidthGated implements Component {
 
 	render(width: number): string[] {
 		if (hiddenAtCompact(this.#block, width)) return [];
-		return this.#inner.render(width);
+		return [...this.#inner.render(width)];
 	}
 
 	handleInput(data: string): void {

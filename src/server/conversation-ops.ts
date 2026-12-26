@@ -569,7 +569,7 @@ export async function continueOp(
 			replay =
 				(await tx.submissionByRequest(conversation.id, requestId)) !==
 				undefined;
-			const id = await conversation.submit(tx, {
+			const id = await conversation.admit(tx, {
 				type: "continue",
 				requestId,
 			});

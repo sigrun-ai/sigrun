@@ -106,6 +106,14 @@ describe("SandboxedExecutionEnv workspace operations", { timeout: 30_000 }, () =
 		await getOrThrow(await env.writeFile("note.txt", original.replace("before", "after"), context));
 		expect(await readFile(join(workspace, "note.txt"), "utf8")).toBe("after\nsecond\n");
 		expect(getOrThrow(await env.exists("new.bin", context))).toBe(true);
+		// pi-durable 1.8.0 made flushDir a required FileSystem member; the
+		// sandbox forwards it like every other file op.
+		await getOrThrow(await env.flushFile("note.txt", context));
+		await getOrThrow(await env.flushDir(".", context));
+		const notADir = await env.flushDir("note.txt", context);
+		expect(notADir.ok).toBe(false);
+		if (notADir.ok) throw new Error("expected failure");
+		expect(notADir.error.code).toBe("not_directory");
 	});
 
 	test("round-trips file errors and failing command exit codes", async () => {

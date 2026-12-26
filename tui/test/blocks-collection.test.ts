@@ -322,7 +322,7 @@ describe("list display", () => {
 			],
 		});
 		const comp = renderBlock(block, ctx);
-		let lines = comp.render(80);
+		let lines: readonly string[] = comp.render(80);
 		expect(lines.some((l) => l.includes("[ ]") && l.includes("Checked row"))).toBe(true);
 		expect(lines.some((l) => l.includes("[x]") && l.includes("Other"))).toBe(true);
 		comp.handleInput?.("x"); // cursor starts on the first row
@@ -373,7 +373,7 @@ describe("list display", () => {
 			],
 		});
 		const comp = renderBlock(block, ctx);
-		let lines = comp.render(80);
+		let lines: readonly string[] = comp.render(80);
 		expect(lines.some((l) => l.includes("Loud"))).toBe(true);
 		expect(lines.some((l) => l.includes("Hushed"))).toBe(false);
 		expect(lines.some((l) => l.includes("2 more"))).toBe(true);
@@ -410,7 +410,7 @@ describe("list display", () => {
 			],
 		});
 		const comp = renderBlock(block, ctx);
-		let lines = comp.render(80);
+		let lines: readonly string[] = comp.render(80);
 		comp.handleInput?.(" "); // select Row A (cursor at 0)
 		lines = comp.render(80);
 		expect(lines.some((l) => l.includes("(•)") || l.includes("(*)"))).toBe(true);
@@ -465,7 +465,7 @@ describe("list display", () => {
 		comp.handleInput?.(" "); // select Row A
 		comp.handleInput?.("."); // menu (one entry)
 		comp.handleInput?.(ENTER); // choose "tag" → form opens (Task 5 seam)
-		let lines = comp.render(80);
+		let lines: readonly string[] = comp.render(80);
 		expect(lines.some((l) => l.includes("Label:"))).toBe(true);
 		// type into the seam form and submit
 		comp.handleInput?.("hello");
@@ -576,14 +576,14 @@ describe("table display", () => {
 		const comp = renderBlock(TABLE, ctx);
 		comp.render(100);
 		comp.handleInput?.("s");
-		let lines = comp.render(100);
+		let lines: readonly string[] = comp.render(100);
 		// the sort menu lists the sortable columns only
 		expect(lines.some((l) => l.includes("Sort by"))).toBe(true);
 		expect(lines.some((l) => l.includes("Title"))).toBe(true);
 		expect(lines.some((l) => l.includes("Count"))).toBe(true);
 		comp.handleInput?.(ENTER); // choose "Title" → asc
 		lines = comp.render(100);
-		const order = (out: string[]): string[] =>
+		const order = (out: readonly string[]): string[] =>
 			["Alpha", "Bravo", "Charlie"].map((t) => out.find((l) => l.includes(t)) ?? "");
 		let titles = order(lines);
 		expect(titles[0]).toContain("Alpha");
@@ -624,7 +624,7 @@ describe("table display", () => {
 		}));
 		const { ctx } = makeCtx({ rows });
 		const comp = renderBlock(TABLE, ctx);
-		let lines = comp.render(100);
+		let lines: readonly string[] = comp.render(100);
 		expect(lines.some((l) => l.includes("row-000"))).toBe(true);
 		expect(lines.some((l) => l.includes("row-049"))).toBe(true);
 		expect(lines.some((l) => l.includes("row-050"))).toBe(false);
@@ -675,7 +675,7 @@ describe("table display", () => {
 			],
 		});
 		const comp = renderBlock(TABLE, ctx);
-		let lines = comp.render(60); // compact
+		let lines: readonly string[] = comp.render(60); // compact
 		expect(lines.some((l) => l.includes("Card row"))).toBe(true);
 		// the high-priority columns ride the card; the low one is folded
 		expect(lines.some((l) => l.includes("12"))).toBe(true);

@@ -128,7 +128,10 @@ describe("snapshotBeforeMigration", () => {
 
 		const snapshot = await snapshotBeforeMigration(storagePath, log.values);
 		expect(snapshot).toBe(
-			join(dir, "sigrun.db.pre-durable-schema-v2-20261028T123456789Z.bak"),
+			join(
+				dir,
+				`sigrun.db.pre-durable-schema-v${CURRENT_SQLITE_SCHEMA_VERSION}-20261028T123456789Z.bak`,
+			),
 		);
 		expect(snapshot).toBeDefined();
 		expect(schemaVersion(snapshot!)).toBe(1);
@@ -306,7 +309,7 @@ describe("snapshotBeforeMigration", () => {
 		const log = opts();
 		const target = join(
 			dir,
-			"sigrun.db.pre-durable-schema-v2-20261028T123456789Z.bak",
+			`sigrun.db.pre-durable-schema-v${CURRENT_SQLITE_SCHEMA_VERSION}-20261028T123456789Z.bak`,
 		);
 		// The exact VACUUM INTO destination is occupied, while both the DB
 		// and its directory stay writable. This reaches the snapshot catch,
@@ -324,7 +327,10 @@ describe("snapshotBeforeMigration", () => {
 		const storagePath = join(dir, "sigrun.db");
 		await cp(FIXTURE_DB, storagePath);
 		await mkdir(
-			join(dir, "sigrun.db.pre-durable-schema-v2-20261028T123456789Z.bak"),
+			join(
+				dir,
+				`sigrun.db.pre-durable-schema-v${CURRENT_SQLITE_SCHEMA_VERSION}-20261028T123456789Z.bak`,
+			),
 		);
 		const faux = fauxProvider({
 			provider: "faux",

@@ -87,6 +87,7 @@ describe("UnavailableExecutionEnv", () => {
 			["appendFile", () => env.appendFile("x", "x", BACKGROUND_CONTEXT)],
 			["truncateFile", () => env.truncateFile("x", 0, BACKGROUND_CONTEXT)],
 			["flushFile", () => env.flushFile("x", BACKGROUND_CONTEXT)],
+			["flushDir", () => env.flushDir("x", BACKGROUND_CONTEXT)],
 			["renameFile", () => env.renameFile("x", "y", BACKGROUND_CONTEXT)],
 			["fileInfo", () => env.fileInfo("x", BACKGROUND_CONTEXT)],
 			["listDir", () => env.listDir("x", BACKGROUND_CONTEXT)],

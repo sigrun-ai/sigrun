@@ -322,7 +322,11 @@ function perUserProbe(deferred: boolean): ToolRegistration {
 		name: "acme_probe",
 		description: "Alice's synthetic per-user probe",
 		parameters: Type.Object({}),
-		...(deferred ? { deferred: true } : {}),
+		// pi-durable 1.9.0: the `codemode` section lists TOOLS SCRIPT-ONLY calls
+		// can reach; a tool the model is offered is named by its declaration
+		// (inlineBudget defaults to 0) instead, so the callers split decides
+		// which of the two paths the probe exercises.
+		...(deferred ? { deferred: true } : { callers: ["tools" as const] }),
 		execute: async () => ({ output: [{ type: "text" as const, text: "probe" }] }),
 	});
 }

@@ -221,6 +221,9 @@ export class SandboxedExecutionEnv implements ExecutionEnv {
 	flushFile(path: string, context: Context): Promise<Result<void, FileError>> {
 		return this.call("flushFile", [path], context);
 	}
+	flushDir(path: string, context: Context): Promise<Result<void, FileError>> {
+		return this.call("flushDir", [path], context);
+	}
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>> {
 		return this.call("renameFile", [sourcePath, destinationPath], context);
 	}

@@ -102,7 +102,9 @@ export class ImageComponent implements Component {
 			// the fallback line).
 			return [];
 		}
-		return this.#image.render(width);
+		// pi-tui caches its line array; copy at the boundary (Component's
+		// contract: callers must not modify the returned lines).
+		return [...this.#image.render(width)];
 	}
 
 	invalidate(): void {

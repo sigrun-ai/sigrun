@@ -98,7 +98,7 @@ export class SurfaceView implements Component {
 			return [truncate(this.#theme.fg("bad")(SURFACE_ERROR), width)];
 		}
 		if (view.tree === undefined) return [];
-		return this.#readyComponent(view.tree).render(width);
+		return [...this.#readyComponent(view.tree).render(width)];
 	}
 
 	/** Build the ready-state root component on demand (a key can arrive

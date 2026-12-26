@@ -42,6 +42,7 @@ export class UnavailableExecutionEnv implements ExecutionEnv {
 	appendFile(): ReturnType<ExecutionEnv["appendFile"]> { return this.file(); }
 	truncateFile(): ReturnType<ExecutionEnv["truncateFile"]> { return this.file(); }
 	flushFile(): ReturnType<ExecutionEnv["flushFile"]> { return this.file(); }
+	flushDir(): ReturnType<ExecutionEnv["flushDir"]> { return this.file(); }
 	renameFile(): ReturnType<ExecutionEnv["renameFile"]> { return this.file(); }
 	fileInfo(): ReturnType<ExecutionEnv["fileInfo"]> { return this.file<FileInfo>(); }
 	listDir(): ReturnType<ExecutionEnv["listDir"]> { return this.file<FileInfo[]>(); }

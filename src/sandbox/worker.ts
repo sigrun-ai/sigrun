@@ -157,6 +157,7 @@ async function dispatch(request: Request): Promise<unknown> {
 		case "appendFile": return env.appendFile(args[0] as string, args[1] as string | Uint8Array, BACKGROUND_CONTEXT);
 		case "truncateFile": return env.truncateFile(args[0] as string, args[1] as number, BACKGROUND_CONTEXT);
 		case "flushFile": return env.flushFile(args[0] as string, BACKGROUND_CONTEXT);
+		case "flushDir": return env.flushDir(args[0] as string, BACKGROUND_CONTEXT);
 		case "renameFile": return env.renameFile(args[0] as string, args[1] as string, BACKGROUND_CONTEXT);
 		case "fileInfo": return env.fileInfo(args[0] as string, BACKGROUND_CONTEXT);
 		case "listDir": return env.listDir(args[0] as string, BACKGROUND_CONTEXT);

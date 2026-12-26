@@ -165,7 +165,7 @@ describe("fixture: chart", () => {
 // ─── chart: the 100-column anatomy ────────────────────────────────────────
 
 describe("chart at 100 columns", () => {
-	const lines = (): string[] => {
+	const lines = (): readonly string[] => {
 		const { ctx } = makeCtx(CHART_DATA);
 		return renderBlock(fixture("chart").root, ctx).render(100);
 	};

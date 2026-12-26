@@ -1131,12 +1131,13 @@ describe("chat block routes (spec §8.2)", () => {
 			get id(): ConversationId {
 				return real.id;
 			},
-			// Bound-method forwarding preserves pi-durable 1.5.0's submit
+			// Bound-method forwarding preserves pi-durable's submit/admit
 			// overloads ((submission, context) and the tx-shaped pair) —
 			// arrow wrappers collapse them to the first overload's params.
 			agent: real.agent.bind(real),
 			configure: real.configure.bind(real),
 			submit: real.submit.bind(real),
+			admit: real.admit.bind(real),
 			reset: real.reset.bind(real),
 			compact: real.compact.bind(real),
 			commit<T>(change: (tx: Tx) => T | Promise<T>, context: Context): Promise<T> {

@@ -145,7 +145,7 @@ export function renderGrid(block: GridBlock, ctx: BlockCtx): Component {
 			if (used > 0 && used + span > columns) flush();
 			current.push({
 				span,
-				lines: renderBlock(child.block, ctx).render(columnWidth * span + (span - 1)),
+				lines: [...renderBlock(child.block, ctx).render(columnWidth * span + (span - 1))],
 			});
 			used += span;
 		}

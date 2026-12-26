@@ -170,7 +170,7 @@ export class MainSlot implements Component {
 	}
 
 	render(width: number): string[] {
-		return this.#child.render(width);
+		return [...this.#child.render(width)];
 	}
 
 	handleInput(data: string): void {

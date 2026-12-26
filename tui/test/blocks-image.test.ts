@@ -70,10 +70,10 @@ afterEach(() => {
 });
 
 /** A tiny PNG image loads over several async renders. */
-async function settle(comp: { render(width: number): string[] }, width = 80): Promise<string[]> {
+async function settle(comp: { render(width: number): readonly string[] }, width = 80): Promise<readonly string[]> {
 	let out = comp.render(width);
 	for (let i = 0; i < 3 && out.length === 0; i++) {
-		out = await new Promise((resolve: (lines: string[]) => void) =>
+		out = await new Promise((resolve: (lines: readonly string[]) => void) =>
 			setImmediate(() => resolve(comp.render(width))),
 		);
 	}
