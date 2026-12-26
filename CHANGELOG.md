@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.0] - 2026-12-26
+
+### Changed
+
+- Every schema is built with `@earendil-works/pi-schema` instead of TypeBox.
+  pi-durable 1.5.0 dropped TypeBox for its own library and 1.12.0's tool and
+  published-hook contracts are typed through `JsonSchema` and validated with
+  pi-schema's `compile`, so the host no longer carried a copy the old builder
+  agreed with. `typebox` stays a dependency only so the loader can still link
+  it for a third-party extension that builds its schemas with it (any JSON
+  Schema is accepted); no source file imports it.
+
+- No behaviour change. The one trap was that TypeBox's `Type.Object` is open
+  while pi-schema's `obj()` is closed, and the Harness validates tool arguments
+  against `parameters`: every object therefore stays `{ open: true }` unless it
+  was already closed, so a model call carrying an extra property is still
+  accepted.
+
+- The settings repair loop re-derives the failing SCHEMA node, which
+  `typebox/schema` reported as `schemaPath` and pi-schema does not report at
+  all. Walking the instance pointer against the schema — into the union branch
+  the value belongs to — is what lets a malformed value be replaced by its
+  declared default rather than deleted. A `required` failure is blamed on the
+  owning object, as before: pi-schema points at the missing property, and
+  treating that as the repair target deleted one key per pass instead of
+  dropping the entry.
+
+- `format` is CHECKED, not annotated. pi-schema treats it as an annotation
+  unless a `formats` table is passed, so the published-hook registry, the
+  loader and the settings repair all pass one: a `format: "uri"` setting is
+  still refused at save and repaired at boot, and a hook's `date-time` input is
+  still validated.
+
+- The captured view schema (`test/fixtures/view-schema.json`, `VIEW_SCHEMA`,
+  `SCHEMA_VERSION`) moved with pi-schema's rendering of a tool's parameter
+  schema — a literal union is `{ enum: [...] }` rather than an `anyOf` of
+  consts. The webui's pinned `PINNED_SCHEMA_VERSION` follows. The wire view is
+  otherwise unchanged.
+
+- Bundles `@sigrun/ext-codemode` 0.3.2, `@sigrun/ext-curator` 0.7.3,
+  `@sigrun/ext-gateway` 0.1.52, `@sigrun/ext-mcp` 0.6.2,
+  `@sigrun/ext-tool-search` 0.2.3 and `@sigrun/oauth` 0.2.2.
+
 ## [0.24.0] - 2026-12-26
 
 ### Changed
