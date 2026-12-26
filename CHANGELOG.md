@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-26
+
+### Changed
+
+- Dependency refresh, no behavioural change to sigrun itself. `croner` 10.0.1
+  -> 11.2.1, `@fastify/static` 10.1.7 -> 11.0.0, `@aws-sdk/client-s3`
+  3.1154.0 -> 3.1197.0, `fast-check` 4.10.2 -> 5.0.1, `pi-warden` 2.7.0 ->
+  2.21.11, `typescript` 7.0.2 -> 7.1.2 and `vitest` 5.0.3 -> 5.1.2.
+
+- `croner` 11 changed one DST edge: a cron pattern whose nominal time falls
+  in a spring-forward gap now fires at the FIRST VALID TIME AFTER the gap
+  (Vixie cron's rule, which croner 11 states it aligns to), where croner 10
+  preserved the pattern's minute offset. `30 2 * * *` in America/New_York on
+  2026-03-08 is 03:00 EDT (07:00Z) rather than 03:30 EDT. The schedule suite
+  pins the measured value either way; the header now records both readings so
+  the next such move is a deliberate decision rather than a surprise.
+
+- `fast-check` 5 dropped its default export. The one property-test file in the
+  tree imports the namespace instead.
+
+- The family's built-ins and providers move to pi-durable 1.12.0
+  (peers `~1.12.0`), which is what this release installs. Bundles
+  `@sigrun/ext-codemode` 0.3.1, `@sigrun/ext-curator` 0.7.2,
+  `@sigrun/ext-gateway` 0.1.51, `@sigrun/ext-mcp` 0.6.1,
+  `@sigrun/ext-tool-search` 0.2.2 and `@sigrun/oauth` 0.2.1.
+
+### Fixed
+
+- The durable schema snapshot's name and the tests that assert it track
+  pi-durable's `CURRENT_SQLITE_SCHEMA_VERSION` (now v3) instead of a
+  hardcoded `v2`.
+
 ## [0.23.1] - 2026-12-13
 
 ### Fixed

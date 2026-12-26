@@ -9,14 +9,25 @@
  *
  * Cron semantics are croner's — spec §8.2: "Cron parsing uses croner
  * … DST is exactly the class of bug not to hand-roll". The DST case
- * PINS croner 10.0.1's measured gap behavior so a croner upgrade
- * cannot silently change it. Plan Review Focus 2's prose expected the
- * non-existent 02:30 slot to skip to the NEXT day (2026-03-09T06:30Z);
- * croner 10.0.1 instead resolves the nominal 02:30 EST slot to 03:30
- * EDT the SAME day (2026-03-08T07:30:00Z). Supervisor ruling 2026-10-20:
- * pin the measured value — the spec delegates DST to croner verbatim,
- * and the pin's purpose (upgrade drift detection) is served by the
- * real value.
+ * PINS croner's measured gap behavior so a croner upgrade cannot
+ * silently change it. Plan Review Focus 2's prose expected the
+ * non-existent 02:30 slot to skip to the NEXT day
+ * (2026-03-09T06:30Z). Croner instead fires the SAME day, and which
+ * instant it picks has moved once already:
+ *
+ * - croner 10.0.1 resolved the nominal 02:30 EST slot to 03:30 EDT
+ *   (2026-03-08T07:30:00Z) — the pattern's minute offset preserved.
+ * - croner 11.x runs at the FIRST VALID TIME AFTER the gap
+ *   (03:00 EDT, 2026-03-08T07:00:00Z) for any pattern that lands
+ *   inside it, which is Vixie cron's rule and the alignment croner
+ *   11 states in its README ("a time that does not exist … runs at
+ *   the first valid time after the gap"). The minute offset is NOT
+ *   preserved.
+ *
+ * Supervisor ruling 2026-10-20 stands: pin the measured value — the
+ * spec delegates DST to croner verbatim, and the pin's purpose
+ * (upgrade drift detection) is served by the real value. This case
+ * exists so the NEXT such move is a deliberate decision.
  *
  * Hermeticity: every cron case passes an explicit timezone (either on
  * the schedule or as `defaultTz`), so the runner's process TZ cannot
@@ -66,15 +77,16 @@ describe("nextFireAt", () => {
 	});
 
 	it("pins croner's DST spring-forward slot (02:30 America/New_York on 2026-03-08 does not exist)", () => {
-		// See the module header: croner 10.0.1 maps the skipped slot to
-		// 03:30 EDT the same day, not the next day's 02:30.
+		// See the module header: croner 11.x maps any pattern landing in the
+		// gap to the gap's END (03:00 EDT), not the next day and not the
+		// pattern's own minute offset.
 		expect(
 			nextFireAt(
 				{ cron: "30 2 * * *", timezone: "America/New_York" },
 				Date.parse("2026-03-07T12:00:00Z"),
 				"UTC",
 			),
-		).toBe(Date.parse("2026-03-08T07:30:00Z"));
+		).toBe(Date.parse("2026-03-08T07:00:00Z"));
 	});
 
 	it("fires an every-interval from `after` (never from a missed slot)", () => {

@@ -10,7 +10,8 @@
  * §16 "a rev gap forces a full refetch", plan Review Focus 4).
  */
 
-import fc from "fast-check";
+// fast-check 5.0.0 dropped the default export: the namespace is named only.
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	BLOCK_SET_VERSION,
