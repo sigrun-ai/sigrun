@@ -3,7 +3,7 @@
  * plain message.
  *
  * Two passes:
- * 1. The compiled typebox validators (`schema.ts`) check each node's
+ * 1. The compiled pi-schema validators (`schema.ts`) check each node's
  *    shape: the walk descends the tree, finds every block, field,
  *    action, button and card template, and runs the matching compiled
  *    validator against it. Instance paths (relative to the node) join
@@ -17,6 +17,7 @@
  *    (§9.2).
  */
 
+import type { Validator } from "@earendil-works/pi-schema";
 import { BLOCK_SET_VERSION, type Placement, type Tree } from "@sigrun/shared/blocks";
 import {
 	ACTION_BUTTON_VALIDATOR,
@@ -165,16 +166,28 @@ function relPath(instancePath: string): string {
 /** Append a node's compiled-validator errors, prefixed with its walk path. */
 function checkSchema(
 	ctx: WalkCtx,
-	validator: { Errors(value: unknown): { instancePath: string; message?: string }[] },
+	validator: Validator,
 	node: unknown,
 	path: string,
 ): void {
-	for (const raw of validator.Errors(node)) {
-		const rel = relPath(raw.instancePath);
-		const message = raw.message ?? "invalid value";
+	for (const raw of validator.errors(node)) {
+		// pi-schema reports a `required` failure AT THE MISSING PROPERTY
+		// (`/item`); TypeBox reported it at the OWNING OBJECT (`""`) and named
+		// the property in the message. The spec's error path is the object the
+		// caller can fix, so blame the object and put the name back in the text.
+		const missing =
+			raw.keyword === "required"
+				? raw.path.split("/").filter((s) => s.length > 0).at(-1)
+				: undefined;
+		const pointer = missing === undefined ? raw.path : raw.path.slice(0, raw.path.length - missing.length - 1);
+		const rel = relPath(pointer);
+		const message =
+			missing === undefined
+				? raw.message || "invalid value"
+				: `must have required property ${missing}`;
 		// Name the prop the error sits on ("icon: must be equal to one of
 		// the allowed values") so the message reads at the path it lands at.
-		const segments = raw.instancePath.split("/").filter((s) => s.length > 0);
+		const segments = pointer.split("/").filter((s) => s.length > 0);
 		const lastProp = [...segments].reverse().find((s) => !/^\d+$/.test(s));
 		push(ctx, `${path}${rel}`, lastProp ? `${lastProp}: ${message}` : message);
 	}

@@ -54,7 +54,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import { Type } from "typebox";
+import { obj, str, unsafe } from "@earendil-works/pi-schema";
 import {
 	fauxAssistantMessage,
 	fauxToolCall,
@@ -118,7 +118,7 @@ function scenarioTools(dir: string, mode: "setup" | "verify") {
 	const unsafeWrite = defineTool({
 		name: UNSAFE_TOOL,
 		description: "Non-idempotent write tool for the crash battery.",
-		parameters: Type.Object({ note: Type.String() }),
+		parameters: obj({ note: str() }, { open: true }),
 		replay: "unsafe",
 		async execute(args) {
 			countExecution(dir, UNSAFE_TOOL, args.note);
@@ -131,7 +131,7 @@ function scenarioTools(dir: string, mode: "setup" | "verify") {
 	const safeRead = defineTool({
 		name: SAFE_TOOL,
 		description: "Idempotent read tool for the crash battery.",
-		parameters: Type.Object({ note: Type.String() }),
+		parameters: obj({ note: str() }, { open: true }),
 		replay: "safe",
 		async execute(args) {
 			countExecution(dir, SAFE_TOOL, args.note);

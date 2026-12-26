@@ -27,7 +27,7 @@ import {
 	fauxToolCall,
 	type FauxProviderHandle,
 } from "@earendil-works/pi-ai/providers/faux";
-import { Type } from "typebox";
+import { map, obj } from "@earendil-works/pi-schema";
 import {
 	defineTool,
 	InboxDoc,
@@ -130,7 +130,7 @@ afterAll(async () => {
 const deferredProbeTool = defineTool({
 	name: "probe_deferred",
 	description: "A deferred tool the loader loads.",
-	parameters: Type.Object({}),
+	parameters: obj({}, { open: true }),
 	deferred: true,
 	async execute() {
 		return { output: [{ type: "text", text: "deferred ran" }] };
@@ -139,7 +139,7 @@ const deferredProbeTool = defineTool({
 const loaderProbeTool = defineTool({
 	name: "probe_loader",
 	description: "Loads the deferred probe via control.addTools.",
-	parameters: Type.Object({}),
+	parameters: obj({}, { open: true }),
 	async execute() {
 		return {
 			output: [{ type: "text", text: "loaded probe_deferred" }],

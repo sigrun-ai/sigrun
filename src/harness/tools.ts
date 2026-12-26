@@ -28,13 +28,13 @@
  */
 
 import type { Context } from "@earendil-works/chord/context";
-import { Type } from "typebox";
 import {
 	createBashTool,
 	createEditTool,
 	createReadTool,
 	createWriteTool,
 } from "@earendil-works/pi-durable/tools";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "@earendil-works/pi-durable";
 import type { ExecutionEnv, FileInfo } from "@earendil-works/pi-durable/env";
@@ -512,17 +512,20 @@ export const findTool = defineTool({
 	name: "find",
 	description:
 		"Find files and directories by glob pattern (*, ?, **). Without a / the pattern matches the name at any depth; with one it matches the path from the search root. Results honor .gitignore.",
-	parameters: Type.Object({
-		pattern: Type.String({
-			description: "Glob pattern, e.g. *.ts or src/**/*.test.ts",
-		}),
-		path: Type.Optional(
-			Type.String({
-				description:
-					"Directory to search in (relative or absolute); defaults to the working directory",
+	parameters: obj(
+		{
+			pattern: str({
+				description: "Glob pattern, e.g. *.ts or src/**/*.test.ts",
 			}),
-		),
-	}),
+			path: opt(
+				str({
+					description:
+						"Directory to search in (relative or absolute); defaults to the working directory",
+				}),
+			),
+		},
+		{ open: true },
+	),
 	async execute(args, api, context) {
 		const root = await resolveSearchRoot(api.env, args.path, context);
 		if ("error" in root) return searchError(`find: ${root.error}.`);
@@ -579,17 +582,20 @@ export const grepTool = defineTool({
 	name: "grep",
 	description:
 		"Search file contents with a regular expression (JavaScript syntax). Returns matching lines as path:line:text. Skips binary (non-UTF-8) files and files over 10 MB, and honors .gitignore.",
-	parameters: Type.Object({
-		pattern: Type.String({
-			description: "Regular expression to search for, e.g. TODO|FIXME",
-		}),
-		path: Type.Optional(
-			Type.String({
-				description:
-					"Directory to search in (relative or absolute); defaults to the working directory",
+	parameters: obj(
+		{
+			pattern: str({
+				description: "Regular expression to search for, e.g. TODO|FIXME",
 			}),
-		),
-	}),
+			path: opt(
+				str({
+					description:
+						"Directory to search in (relative or absolute); defaults to the working directory",
+				}),
+			),
+		},
+		{ open: true },
+	),
 	async execute(args, api, context) {
 		let regex: RegExp;
 		try {
@@ -676,14 +682,17 @@ export const lsTool = defineTool({
 	name: "ls",
 	description:
 		"List one directory's entries (kind and name per line). Results honor .gitignore.",
-	parameters: Type.Object({
-		path: Type.Optional(
-			Type.String({
-				description:
-					"Directory path to list (relative or absolute); defaults to the working directory",
-			}),
-		),
-	}),
+	parameters: obj(
+		{
+			path: opt(
+				str({
+					description:
+						"Directory path to list (relative or absolute); defaults to the working directory",
+				}),
+			),
+		},
+		{ open: true },
+	),
 	async execute(args, api, context) {
 		if (api.env === undefined) {
 			return searchError("ls: no workspace environment is configured.");

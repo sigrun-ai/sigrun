@@ -27,7 +27,7 @@
  */
 
 import type { Context } from "@earendil-works/chord/context";
-import { Type } from "typebox";
+import { bool, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { defineTool } from "@earendil-works/pi-durable";
 import type { ToolExecutionApi, ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { ExecutionEnv } from "@earendil-works/pi-durable/env";
@@ -48,52 +48,51 @@ import { SessionMetaDoc } from "../server/session-meta.js";
 type OverlayRoot = "workspace" | "user dir" | "package";
 
 /** The tool's parameter union (the brief's exact shape). */
-const skillManageParameters = Type.Object({
-	action: Type.Union(
-		[
-			"list",
-			"view",
-			"create",
-			"patch",
-			"write_file",
-			"remove_file",
-			"archive",
-			"restore",
-			"overlay",
-		].map((action) => Type.Literal(action)),
-		{ description: "The action to perform." },
-	),
-	name: Type.Optional(
-		Type.String({ description: "The skill name." }),
-	),
-	file_path: Type.Optional(
-		Type.String({ description: "A support file path (patch/write_file/remove_file)." }),
-	),
-	content: Type.Optional(
-		Type.String({ description: "The full content (create) or file body (write_file)." }),
-	),
-	old_text: Type.Optional(
-		Type.String({ description: "The unique span to replace (patch)." }),
-	),
-	new_text: Type.Optional(
-		Type.String({ description: "The replacement span (patch)." }),
-	),
-	absorbed_into: Type.Optional(
-		Type.String({ description: "The skill this one merges into (archive)." }),
-	),
-	reason: Type.Optional(
-		Type.String({ description: "Why the change is made (the feed entry's reason)." }),
-	),
-	overlay_root: Type.Optional(
-		Type.Union(
-			["workspace", "user dir", "package"].map((root) => Type.Literal(root)),
-			{ description: "The upstream root an overlay attaches to." },
+const skillManageParameters = obj(
+	{
+		// `oneOf` of literals: pi-schema renders it as `{ enum: [...] }`, which
+		// validates identically to TypeBox's anyOf-of-consts and reads as a
+		// choice by the settings form's union reader.
+		action: oneOf(
+			[
+				"list",
+				"view",
+				"create",
+				"patch",
+				"write_file",
+				"remove_file",
+				"archive",
+				"restore",
+				"overlay",
+			] as const,
+			{ description: "The action to perform." },
 		),
-	),
-	remove: Type.Optional(
-		Type.Boolean({ description: "overlay: remove the stored overlay instead of writing it." }),
-	),
-});
+		name: opt(str({ description: "The skill name." })),
+		file_path: opt(
+			str({ description: "A support file path (patch/write_file/remove_file)." }),
+		),
+		content: opt(
+			str({ description: "The full content (create) or file body (write_file)." }),
+		),
+		old_text: opt(str({ description: "The unique span to replace (patch)." })),
+		new_text: opt(str({ description: "The replacement span (patch)." })),
+		absorbed_into: opt(
+			str({ description: "The skill this one merges into (archive)." }),
+		),
+		reason: opt(
+			str({ description: "Why the change is made (the feed entry's reason)." }),
+		),
+		overlay_root: opt(
+			oneOf(["workspace", "user dir", "package"] as const, {
+				description: "The upstream root an overlay attaches to.",
+			}),
+		),
+		remove: opt(
+			bool({ description: "overlay: remove the stored overlay instead of writing it." }),
+		),
+	},
+	{ open: true },
+);
 
 /** The mutating actions (the read actions are `list` and `view`). */
 const MUTATING = new Set([

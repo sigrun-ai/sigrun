@@ -20,4 +20,4 @@
  * can extract it.
  */
 export const PINNED_SCHEMA_VERSION =
-	"84e1fb2c4b8f07e59e2c1f6748e2f724ce7251944bdc5fe9df4b3df771135f02";
+	"128d4f2d7d71922f59f97d0b728281cfe73c824b95ba039fe0d55f787e22fae7";

@@ -34,7 +34,7 @@
  */
 
 import type { AssistantMessage, Provider } from "@earendil-works/pi-ai";
-import type { TSchema } from "typebox";
+import type { JsonSchema } from "@earendil-works/pi-schema";
 import type {
 	ConversationDocToken,
 	ConversationId,
@@ -2029,7 +2029,7 @@ export interface SigrunHost {
 	 * (stash the host; call from a tool, handler, worker, or job).
 	 */
 	readonly publishedHooks: {
-		get(name: string): { provider: string; input: TSchema; output?: TSchema } | undefined;
+		get(name: string): { provider: string; input: JsonSchema; output?: JsonSchema } | undefined;
 		call(
 			name: string,
 			payload: unknown,
@@ -2165,8 +2165,8 @@ export interface SigrunExtensionResult extends SigrunLifecycleHandlers {
 export interface PublishedHook {
 	readonly name: string;
 	readonly description?: string;
-	readonly input: TSchema;
-	readonly output?: TSchema;
+	readonly input: JsonSchema;
+	readonly output?: JsonSchema;
 	run(payload: unknown, call: PublishedHookCall): Promise<unknown>;
 }
 

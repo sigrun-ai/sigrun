@@ -24,7 +24,7 @@ import {
 	fauxAssistantMessage,
 	fauxProvider,
 } from "@earendil-works/pi-ai/providers/faux";
-import { Type } from "typebox";
+import { map, obj } from "@earendil-works/pi-schema";
 import { loadConfig } from "../src/config.js";
 import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
 import { TokenStore } from "../src/harness/identity/index.js";
@@ -431,7 +431,7 @@ describe("DELETE /v1/users/:user", () => {
 		const probe = defineTool({
 			name: "acme_probe",
 			description: "Per-user deletion fixture",
-			parameters: Type.Object({}),
+			parameters: obj({}, { open: true }),
 			execute: async () => ({ output: [{ type: "text", text: "unused" }] }),
 		});
 		acmeHost.tools.setUserTools("bob", [probe]);

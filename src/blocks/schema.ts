@@ -1,5 +1,5 @@
 /**
- * The typebox wire schemas for every block and field (spec §5/§6.1),
+ * The pi-schema wire schemas for every block and field (spec §5/§6.1),
  * each compiled once into its own `Validator` (spec §14.2 validation).
  *
  * Design notes:
@@ -21,50 +21,66 @@
  *   and validates every child node against ITS compiled validator, so
  *   one broken block is one precise error instead of a union mismatch
  *   per sibling branch.
- * - `Compile` (typebox/compile) builds each validator; its errors are
- *   read from `instancePath`, relative to the node the validator ran
- *   against.
+ * - `compile` (@earendil-works/pi-schema) builds each validator; its
+ *   errors carry a JSON-pointer `path`, relative to the node the
+ *   validator ran against.
  */
 
-import { Compile } from "typebox/compile";
-import type { Validator } from "typebox/compile";
-import { Type } from "typebox";
+import {
+	arr,
+	compile,
+	lit,
+	map,
+	nul,
+	num,
+	bool,
+	int,
+	obj,
+	opt,
+	str,
+	tuple,
+	union,
+	unknown,
+	unsafe,
+	type JsonSchema,
+	type Validator,
+} from "@earendil-works/pi-schema";
 import { ICON_NAMES } from "@sigrun/shared/blocks";
 
 // ─── atoms ────────────────────────────────────────────────────────────────
 
 /** Any JSON value (spec: null, boolean, number, string, array, object). */
-const JsonValue = Type.Unsafe({
+const JsonValue = unsafe({
 	anyOf: [
 		{ type: "null" },
 		{ type: "boolean" },
 		{ type: "number" },
 		{ type: "string" },
-		{ type: "array", items: { $ref: "JsonValue" } },
+		{ type: "array", items: { $ref: "#/$defs/JsonValue" } },
 		{ type: "object" },
 	],
 });
 
 /** A JSON Pointer binding into the data model (spec §4.2). */
-const Binding = Type.Object({ $: Type.String() });
+const Binding = obj({ $: str() }, { open: true });
 
 /** Meaning-based tones (spec §10.1). */
-const Tone = Type.Unsafe({
+const Tone = unsafe({
 	type: "string",
 	enum: ["neutral", "accent", "good", "warn", "bad", "info"],
 });
 
 /** Icons: the closed 49-name set (spec §10.2). */
-const IconName = Type.Unsafe({ type: "string", enum: ICON_NAMES });
+const IconName = unsafe({ type: "string", enum: ICON_NAMES });
 
 /** Width tokens `s`/`m`/`l`. */
-const Size = Type.Unsafe({ type: "string", enum: ["s", "m", "l"] });
+const Size = unsafe({ type: "string", enum: ["s", "m", "l"] });
 
 /** The one width condition with a case (spec §12.2). */
-const WidthCondition = Type.Unsafe({ type: "string", enum: ["atLeast:regular"] });
+const WidthCondition = unsafe({ type: "string", enum: ["atLeast:regular"] });
 
 /** The v1 format set (spec §5.3), including `currency:<ISO 4217>`. */
-const Format = Type.Unsafe({
+const Format = unsafe({
 	anyOf: [
 		{
 			type: "string",
@@ -85,581 +101,581 @@ const Format = Type.Unsafe({
 });
 
 /** `T | Binding` unions for bindable props (referenced by name). */
-const BindableString = Type.Union([Type.String(), Type.Ref("Binding")]);
-const BindableNumber = Type.Union([Type.Number(), Type.Ref("Binding")]);
-const BindableBoolean = Type.Union([Type.Boolean(), Type.Ref("Binding")]);
-const BindableJsonValue = Type.Union([Type.Ref("JsonValue"), Type.Ref("Binding")]);
-const BindableTone = Type.Union([Type.Ref("Tone"), Type.Ref("Binding")]);
-const BindableIcon = Type.Union([Type.Ref("IconName"), Type.Ref("Binding")]);
+const BindableString = union([str(), { $ref: "#/$defs/Binding" }]);
+const BindableNumber = union([num(), { $ref: "#/$defs/Binding" }]);
+const BindableBoolean = union([bool(), { $ref: "#/$defs/Binding" }]);
+const BindableJsonValue = union([{ $ref: "#/$defs/JsonValue" }, { $ref: "#/$defs/Binding" }]);
+const BindableTone = union([{ $ref: "#/$defs/Tone" }, { $ref: "#/$defs/Binding" }]);
+const BindableIcon = union([{ $ref: "#/$defs/IconName" }, { $ref: "#/$defs/Binding" }]);
 
 /** Any object: the loose child slots (validated by the walk, not here). */
-const AnyObject = Type.Object({}, { additionalProperties: true });
+const AnyObject = obj({}, { open: true });
 
 /** Props every block may carry (spec §4.1). */
 const BlockBase = {
-	id: Type.Optional(Type.String()),
-	visibleAt: Type.Optional(WidthCondition),
-	fallback: Type.Optional(Type.String()),
+	id: opt(str()),
+	visibleAt: opt(WidthCondition),
+	fallback: opt(str()),
 };
 
 // ─── actions (spec §6.1, verbatim) ────────────────────────────────────────
 
-const CoreTarget = Type.Union([
-	Type.Object({ conversation: Type.Integer() }),
-	Type.Object({ job: Type.String() }),
-	Type.Object({ settings: Type.String() }),
-	Type.Object({
-		view: Type.Object({
-			extension: Type.String(),
-			id: Type.String(),
-			params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+const CoreTarget = union([
+	obj({ conversation: int() }, { open: true }),
+	obj({ job: str() }, { open: true }),
+	obj({ settings: str() }, { open: true }),
+	obj({
+		view: obj({
+			extension: str(),
+			id: str(),
+			params: opt(obj({}, { open: true })),
 		}),
-	}),
+	}, { open: true }),
 ]);
 
 /** Block navigation may bind each target leaf; notices keep CoreTarget literal. */
-const BoundCoreTarget = Type.Union([
-	Type.Object({ conversation: Type.Union([Type.Integer(), Type.Ref("Binding")]) }),
-	Type.Object({ job: Type.Union([Type.String(), Type.Ref("Binding")]) }),
-	Type.Object({ settings: Type.Union([Type.String(), Type.Ref("Binding")]) }),
-	Type.Object({
-		view: Type.Object({
+const BoundCoreTarget = union([
+	obj({ conversation: union([int(), { $ref: "#/$defs/Binding" }]) }, { open: true }),
+	obj({ job: union([str(), { $ref: "#/$defs/Binding" }]) }, { open: true }),
+	obj({ settings: union([str(), { $ref: "#/$defs/Binding" }]) }, { open: true }),
+	obj({
+		view: obj({
 			extension: BindableString,
 			id: BindableString,
-			params: Type.Optional(Type.Object({}, { additionalProperties: true })),
+			params: opt(obj({}, { open: true })),
 		}),
-	}),
+	}, { open: true }),
 ]);
 
-const Confirm = Type.Object({
-	title: Type.String(),
-	body: Type.Optional(Type.String()),
-	tone: Type.Optional(Type.Unsafe({ type: "string", enum: ["bad", "warn"] })),
-	confirmLabel: Type.Optional(Type.String()),
-});
+const Confirm = obj({
+	title: str(),
+	body: opt(str()),
+	tone: opt(unsafe({ type: "string", enum: ["bad", "warn"] })),
+	confirmLabel: opt(str()),
+}, { open: true });
 
-const Action = Type.Union([
-	Type.Object({
-		type: Type.Literal("submit"),
-		name: Type.String(),
-		turn: Type.Optional(Type.Boolean()),
-		confirm: Type.Optional(Type.Ref("Confirm")),
-	}),
-	Type.Object({
-		type: Type.Literal("navigate"),
-		params: Type.Optional(Type.Object({}, { additionalProperties: true })),
-		target: Type.Optional(Type.Ref("BoundCoreTarget")),
-	}),
-	Type.Object({
-		type: Type.Literal("move"),
-		name: Type.String(),
-		turn: Type.Optional(Type.Boolean()),
-	}),
-	Type.Object({
-		type: Type.Literal("edit"),
-		name: Type.String(),
-		turn: Type.Optional(Type.Boolean()),
-	}),
-	Type.Object({ type: Type.Literal("open"), url: Type.String() }),
-	Type.Object({
-		type: Type.Literal("copy"),
-		text: Type.Union([Type.String(), Type.Ref("Binding")]),
-	}),
-	Type.Object({ type: Type.Literal("restart"), confirm: Type.Optional(Type.Ref("Confirm")) }),
+const Action = union([
+	obj({
+		type: lit("submit"),
+		name: str(),
+		turn: opt(bool()),
+		confirm: opt({ $ref: "#/$defs/Confirm" }),
+	}, { open: true }),
+	obj({
+		type: lit("navigate"),
+		params: opt(obj({}, { open: true })),
+		target: opt({ $ref: "#/$defs/BoundCoreTarget" }),
+	}, { open: true }),
+	obj({
+		type: lit("move"),
+		name: str(),
+		turn: opt(bool()),
+	}, { open: true }),
+	obj({
+		type: lit("edit"),
+		name: str(),
+		turn: opt(bool()),
+	}, { open: true }),
+	obj({ type: lit("open"), url: str() }, { open: true }),
+	obj({
+		type: lit("copy"),
+		text: union([str(), { $ref: "#/$defs/Binding" }]),
+	}, { open: true }),
+	obj({ type: lit("restart"), confirm: opt({ $ref: "#/$defs/Confirm" }) }, { open: true }),
 ]);
 
 /** A block-offered button (spec §6.1). */
-const ActionButton = Type.Object({
-	id: Type.String(),
+const ActionButton = obj({
+	id: str(),
 	label: BindableString,
-	icon: Type.Optional(Type.Ref("IconName")),
-	action: Type.Ref("Action"),
-});
+	icon: opt({ $ref: "#/$defs/IconName" }),
+	action: { $ref: "#/$defs/Action" },
+}, { open: true });
 
 // ─── field fragments (spec §5.6) ──────────────────────────────────────────
 
 /** The props every field type shares (spec §5.6). */
 const FieldBase = {
-	name: Type.String(),
+	name: str(),
 	label: BindableString,
-	help: Type.Optional(BindableString),
-	placeholder: Type.Optional(BindableString),
-	required: Type.Optional(Type.Boolean()),
-	disabled: Type.Optional(Type.Boolean()),
+	help: opt(BindableString),
+	placeholder: opt(BindableString),
+	required: opt(bool()),
+	disabled: opt(bool()),
 	/** §13; settings only. */
-	apply: Type.Optional(Type.Unsafe({ type: "string", enum: ["live", "restart"] })),
+	apply: opt(unsafe({ type: "string", enum: ["live", "restart"] })),
 	/** Personal override: system display text and the raw system value. */
-	inherit: Type.Optional(Type.Object({
+	inherit: opt(obj({
 		system: BindableString,
-		raw: Type.Ref("Binding"),
-	})),
-	min: Type.Optional(Type.Number()),
-	max: Type.Optional(Type.Number()),
-	minLength: Type.Optional(Type.Integer()),
-	maxLength: Type.Optional(Type.Integer()),
-	pattern: Type.Optional(Type.String()),
+		raw: { $ref: "#/$defs/Binding" },
+	}, { open: true })),
+	min: opt(num()),
+	max: opt(num()),
+	minLength: opt(int()),
+	maxLength: opt(int()),
+	pattern: opt(str()),
 };
 
 /** A `choice` option (spec §5.6). */
-const ChoiceOption = Type.Object({
-	id: Type.String(),
+const ChoiceOption = obj({
+	id: str(),
 	label: BindableString,
-	description: Type.Optional(BindableString),
-	tone: Type.Optional(Type.Ref("Tone")),
-	recommended: Type.Optional(Type.Boolean()),
-	preview: Type.Optional(Type.String()),
-});
+	description: opt(BindableString),
+	tone: opt({ $ref: "#/$defs/Tone" }),
+	recommended: opt(bool()),
+	preview: opt(str()),
+}, { open: true });
 
 // ─── block schemas (spec §5.1–5.5); child slots are loose ─────────────────
 
-const PageBlock = Type.Object({
+const PageBlock = obj({
 	...BlockBase,
-	type: Type.Literal("page"),
+	type: lit("page"),
 	title: BindableString,
-	subtitle: Type.Optional(BindableString),
-	switcher: Type.Optional(AnyObject),
-	actions: Type.Optional(Type.Array(Type.Ref("ActionButton"))),
-	sidebar: Type.Optional(Type.Array(AnyObject)),
-	main: Type.Array(AnyObject),
-	detail: Type.Optional(Type.Array(AnyObject)),
-	empty: Type.Optional(
-		Type.Object({
-			icon: Type.Ref("IconName"),
-			title: Type.String(),
-			hint: Type.Optional(Type.String()),
+	subtitle: opt(BindableString),
+	switcher: opt(AnyObject),
+	actions: opt(arr({ $ref: "#/$defs/ActionButton" })),
+	sidebar: opt(arr(AnyObject)),
+	main: arr(AnyObject),
+	detail: opt(arr(AnyObject)),
+	empty: opt(
+		obj({
+			icon: { $ref: "#/$defs/IconName" },
+			title: str(),
+			hint: opt(str()),
 		}),
 	),
 	/** Server-declared compact drill-in (presentation-only). */
-	selection: Type.Optional(
-		Type.Object({
-			selected: Type.Boolean(),
-			back: Type.Object({}, { additionalProperties: true }),
+	selection: opt(
+		obj({
+			selected: bool(),
+			back: obj({}, { open: true }),
 		}),
 	),
-});
+}, { open: true });
 
-const StackBlock = Type.Object({
+const StackBlock = obj({
 	...BlockBase,
-	type: Type.Literal("stack"),
-	children: Type.Array(AnyObject),
-	gap: Type.Optional(Size),
-});
+	type: lit("stack"),
+	children: arr(AnyObject),
+	gap: opt(Size),
+}, { open: true });
 
-const ColumnsBlock = Type.Object({
+const ColumnsBlock = obj({
 	...BlockBase,
-	type: Type.Literal("columns"),
-	children: Type.Array(
-		Type.Object({
-			weight: Type.Optional(Type.Number()),
-			minWidth: Type.Optional(Size),
+	type: lit("columns"),
+	children: arr(
+		obj({
+			weight: opt(num()),
+			minWidth: opt(Size),
 			block: AnyObject,
 		}),
 	),
-});
+}, { open: true });
 
-const GridBlock = Type.Object({
+const GridBlock = obj({
 	...BlockBase,
-	type: Type.Literal("grid"),
+	type: lit("grid"),
 	minItemWidth: Size,
-	children: Type.Array(
-		Type.Object({
-			span: Type.Optional(Type.Unsafe({ type: ["integer", "string"], enum: [1, 2, "full"] })),
+	children: arr(
+		obj({
+			span: opt(unsafe({ type: ["integer", "string"], enum: [1, 2, "full"] })),
 			block: AnyObject,
 		}),
 	),
-});
+}, { open: true });
 
-const SectionBlock = Type.Object({
+const SectionBlock = obj({
 	...BlockBase,
-	type: Type.Literal("section"),
-	title: Type.Optional(BindableString),
-	subtitle: Type.Optional(BindableString),
-	tone: Type.Optional(BindableTone),
-	collapsible: Type.Optional(Type.Boolean()),
-	collapsed: Type.Optional(Type.Boolean()),
-	actions: Type.Optional(Type.Array(Type.Ref("ActionButton"))),
-	children: Type.Array(AnyObject),
-});
+	type: lit("section"),
+	title: opt(BindableString),
+	subtitle: opt(BindableString),
+	tone: opt(BindableTone),
+	collapsible: opt(bool()),
+	collapsed: opt(bool()),
+	actions: opt(arr({ $ref: "#/$defs/ActionButton" })),
+	children: arr(AnyObject),
+}, { open: true });
 
-const MarkdownBlock = Type.Object({
+const MarkdownBlock = obj({
 	...BlockBase,
-	type: Type.Literal("markdown"),
+	type: lit("markdown"),
 	text: BindableString,
-});
+}, { open: true });
 
-const FieldsRow = Type.Object({
+const FieldsRow = obj({
 	label: BindableString,
 	value: BindableJsonValue,
-	tone: Type.Optional(BindableTone),
-	icon: Type.Optional(BindableIcon),
-});
+	tone: opt(BindableTone),
+	icon: opt(BindableIcon),
+}, { open: true });
 
-const FieldsBlock = Type.Object({
+const FieldsBlock = obj({
 	...BlockBase,
-	type: Type.Literal("fields"),
-	rows: Type.Union([Type.Array(FieldsRow), Type.Ref("Binding")]),
-	hideEmpty: Type.Optional(Type.Boolean()),
-});
+	type: lit("fields"),
+	rows: union([arr(FieldsRow), { $ref: "#/$defs/Binding" }]),
+	hideEmpty: opt(bool()),
+}, { open: true });
 
-const StatBlock = Type.Object({
+const StatBlock = obj({
 	...BlockBase,
-	type: Type.Literal("stat"),
+	type: lit("stat"),
 	label: BindableString,
 	value: BindableJsonValue,
-	unit: Type.Optional(BindableString),
-	format: Type.Optional(Format),
-	tone: Type.Optional(BindableTone),
-	icon: Type.Optional(BindableIcon),
-	size: Type.Optional(Size),
-	caption: Type.Optional(BindableString),
-	sparkline: Type.Optional(Type.Array(Type.Number())),
-});
+	unit: opt(BindableString),
+	format: opt(Format),
+	tone: opt(BindableTone),
+	icon: opt(BindableIcon),
+	size: opt(Size),
+	caption: opt(BindableString),
+	sparkline: opt(arr(num())),
+}, { open: true });
 
-const CalloutBlock = Type.Object({
+const CalloutBlock = obj({
 	...BlockBase,
-	type: Type.Literal("callout"),
+	type: lit("callout"),
 	tone: BindableTone,
 	title: BindableString,
-	body: Type.Optional(BindableString),
-	actions: Type.Optional(Type.Array(Type.Ref("ActionButton"))),
-});
+	body: opt(BindableString),
+	actions: opt(arr({ $ref: "#/$defs/ActionButton" })),
+}, { open: true });
 
-const ImageBlock = Type.Object({
+const ImageBlock = obj({
 	...BlockBase,
-	type: Type.Literal("image"),
+	type: lit("image"),
 	src: BindableString,
 	alt: BindableString,
-});
+}, { open: true });
 
-const ChartBlock = Type.Object({
+const ChartBlock = obj({
 	...BlockBase,
-	type: Type.Literal("chart"),
-	title: Type.Optional(BindableString),
-	x: Type.Object({
-		kind: Type.Unsafe({ type: "string", enum: ["time", "category", "number"] }),
-		format: Type.Optional(Format),
-		label: Type.Optional(BindableString),
+	type: lit("chart"),
+	title: opt(BindableString),
+	x: obj({
+		kind: unsafe({ type: "string", enum: ["time", "category", "number"] }),
+		format: opt(Format),
+		label: opt(BindableString),
 	}),
-	y: Type.Optional(
-		Type.Object({
-			format: Type.Optional(Format),
-			unit: Type.Optional(BindableString),
-			label: Type.Optional(BindableString),
-			min: Type.Optional(Type.Number()),
-			max: Type.Optional(Type.Number()),
+	y: opt(
+		obj({
+			format: opt(Format),
+			unit: opt(BindableString),
+			label: opt(BindableString),
+			min: opt(num()),
+			max: opt(num()),
 		}),
 	),
-	series: Type.Array(
-		Type.Object({
+	series: arr(
+		obj({
 			name: BindableString,
-			kind: Type.Unsafe({ type: "string", enum: ["line", "area", "bar"] }),
-			data: Type.Union([
-				Type.Ref("Binding"),
-				Type.Array(Type.Tuple([Type.Number(), Type.Number()])),
+			kind: unsafe({ type: "string", enum: ["line", "area", "bar"] }),
+			data: union([
+				{ $ref: "#/$defs/Binding" },
+				arr(tuple([num(), num()])),
 			]),
 		}),
 	),
-	stacked: Type.Optional(Type.Boolean()),
-	thresholds: Type.Optional(
-		Type.Array(
-			Type.Object({
-				at: Type.Number(),
-				tone: Type.Ref("Tone"),
-				label: Type.Optional(BindableString),
+	stacked: opt(bool()),
+	thresholds: opt(
+		arr(
+			obj({
+				at: num(),
+				tone: { $ref: "#/$defs/Tone" },
+				label: opt(BindableString),
 			}),
 		),
 	),
-});
+}, { open: true });
 
-const MeterBlock = Type.Object({
+const MeterBlock = obj({
 	...BlockBase,
-	type: Type.Literal("meter"),
+	type: lit("meter"),
 	value: BindableNumber,
-	min: Type.Optional(Type.Number()),
-	max: Type.Optional(Type.Number()),
-	label: Type.Optional(BindableString),
-	format: Type.Optional(Format),
-	thresholds: Type.Optional(
-		Type.Array(Type.Object({ at: Type.Number(), tone: Type.Ref("Tone") })),
+	min: opt(num()),
+	max: opt(num()),
+	label: opt(BindableString),
+	format: opt(Format),
+	thresholds: opt(
+		arr(obj({ at: num(), tone: { $ref: "#/$defs/Tone" } })),
 	),
-});
+}, { open: true });
 
-const LogBlock = Type.Object({
+const LogBlock = obj({
 	...BlockBase,
-	type: Type.Literal("log"),
+	type: lit("log"),
 	// Literal lines are legal (ambient placement requires them — the
 	// ambient envelope carries no data document); placements that resolve
 	// bindings keep the binding form.
-	lines: Type.Union([Type.Ref("Binding"), Type.Array(Type.Ref("JsonValue"))]),
-	follow: Type.Optional(Type.Boolean()),
-	wrap: Type.Optional(Type.Boolean()),
-	tones: Type.Optional(Type.Record(Type.String(), Type.Ref("Tone"))),
-});
+	lines: union([{ $ref: "#/$defs/Binding" }, arr({ $ref: "#/$defs/JsonValue" })]),
+	follow: opt(bool()),
+	wrap: opt(bool()),
+	tones: opt(map({ $ref: "#/$defs/Tone" })),
+}, { open: true });
 
-const TreeBlockSchema = Type.Object({
+const TreeBlockSchema = obj({
 	...BlockBase,
-	type: Type.Literal("tree"),
-	nodes: Type.Ref("Binding"),
-	onExpand: Type.Optional(Type.String()),
-	onActivate: Type.Optional(Type.Ref("Action")),
-});
+	type: lit("tree"),
+	nodes: { $ref: "#/$defs/Binding" },
+	onExpand: opt(str()),
+	onActivate: opt({ $ref: "#/$defs/Action" }),
+}, { open: true });
 
-const DiffBlock = Type.Object({
+const DiffBlock = obj({
 	...BlockBase,
-	type: Type.Literal("diff"),
-	before: Type.String(),
-	after: Type.String(),
-	path: Type.Optional(Type.String()),
-	lang: Type.Optional(Type.String()),
-});
+	type: lit("diff"),
+	before: str(),
+	after: str(),
+	path: opt(str()),
+	lang: opt(str()),
+}, { open: true });
 
-const DetailsBlock = Type.Object({
+const DetailsBlock = obj({
 	...BlockBase,
-	type: Type.Literal("details"),
-	value: Type.Ref("JsonValue"),
-});
+	type: lit("details"),
+	value: { $ref: "#/$defs/JsonValue" },
+}, { open: true });
 
 // ─── collection (spec §5.5) and the card template (§5.5.1) ────────────────
 
-const CardMeta = Type.Union([
-	Type.Object({ icon: Type.Optional(BindableIcon), text: BindableString }),
-	Type.Object({
-		person: Type.Object({ user: BindableString, name: BindableString }),
-	}),
-	Type.Object({ time: BindableString, format: Type.Optional(Format) }),
+const CardMeta = union([
+	obj({ icon: opt(BindableIcon), text: BindableString }, { open: true }),
+	obj({
+		person: obj({ user: BindableString, name: BindableString }),
+	}, { open: true }),
+	obj({ time: BindableString, format: opt(Format) }, { open: true }),
 ]);
 
-const Card = Type.Object({
-	eyebrow: Type.Optional(BindableString),
+const Card = obj({
+	eyebrow: opt(BindableString),
 	title: BindableString,
-	subtitle: Type.Optional(BindableString),
-	body: Type.Optional(BindableString),
-	image: Type.Optional(BindableString),
-	icon: Type.Optional(BindableIcon),
-	badges: Type.Optional(
-		Type.Array(Type.Object({ text: BindableString, tone: Type.Optional(BindableTone) })),
+	subtitle: opt(BindableString),
+	body: opt(BindableString),
+	image: opt(BindableString),
+	icon: opt(BindableIcon),
+	badges: opt(
+		arr(obj({ text: BindableString, tone: opt(BindableTone) })),
 	),
-	meta: Type.Optional(Type.Array(CardMeta)),
-	metrics: Type.Optional(
-		Type.Array(
-			Type.Object({
+	meta: opt(arr(CardMeta)),
+	metrics: opt(
+		arr(
+			obj({
 				label: BindableString,
 				value: BindableJsonValue,
-				format: Type.Optional(Format),
+				format: opt(Format),
 			}),
 		),
 	),
-	tone: Type.Optional(BindableTone),
-	actions: Type.Optional(Type.Array(Type.Ref("ActionButton"))),
-	status: Type.Optional(
-		Type.Object({
+	tone: opt(BindableTone),
+	actions: opt(arr({ $ref: "#/$defs/ActionButton" })),
+	status: opt(
+		obj({
 			label: BindableString,
-			tone: Type.Optional(BindableTone),
-			spinner: Type.Optional(BindableBoolean),
+			tone: opt(BindableTone),
+			spinner: opt(BindableBoolean),
 		}),
 	),
-	quiet: Type.Optional(BindableBoolean),
-	deps: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Ref("Binding")])),
-});
+	quiet: opt(BindableBoolean),
+	deps: opt(union([arr(str()), { $ref: "#/$defs/Binding" }])),
+}, { open: true });
 
-const BulkAction = Type.Object({
-	id: Type.String(),
+const BulkAction = obj({
+	id: str(),
 	label: BindableString,
-	icon: Type.Optional(Type.Ref("IconName")),
-	onSubmit: Type.String(),
-	form: Type.Optional(Type.Object({ v: Type.Number(), root: AnyObject })),
-});
+	icon: opt({ $ref: "#/$defs/IconName" }),
+	onSubmit: str(),
+	form: opt(obj({ v: num(), root: AnyObject })),
+}, { open: true });
 
-const CollectionBlock = Type.Object({
+const CollectionBlock = obj({
 	...BlockBase,
-	type: Type.Literal("collection"),
+	type: lit("collection"),
 	// Literal rows are legal (ambient placement requires them — the
 	// ambient envelope carries no data document); placements that resolve
 	// bindings keep the binding form.
-	items: Type.Union([Type.Ref("Binding"), Type.Array(Type.Ref("JsonValue"))]),
+	items: union([{ $ref: "#/$defs/Binding" }, arr({ $ref: "#/$defs/JsonValue" })]),
 	item: AnyObject,
-	display: Type.Unsafe({
+	display: unsafe({
 		type: "string",
 		enum: ["list", "table", "lanes", "grid", "calendar"],
 	}),
-	groupBy: Type.Optional(Type.String()),
-	groups: Type.Optional(
-		Type.Array(
-			Type.Object({
-				id: Type.String(),
+	groupBy: opt(str()),
+	groups: opt(
+		arr(
+			obj({
+				id: str(),
 				title: BindableString,
-				tone: Type.Optional(Type.Ref("Tone")),
-				collapsed: Type.Optional(Type.Boolean()),
+				tone: opt({ $ref: "#/$defs/Tone" }),
+				collapsed: opt(bool()),
 			}),
 		),
 	),
-	sort: Type.Optional(
-		Type.Object({
-			field: Type.String(),
-			dir: Type.Unsafe({ type: "string", enum: ["asc", "desc"] }),
+	sort: opt(
+		obj({
+			field: str(),
+			dir: unsafe({ type: "string", enum: ["asc", "desc"] }),
 		}),
 	),
-	select: Type.Optional(Type.Unsafe({ type: "string", enum: ["single", "multi"] })),
-	bulkActions: Type.Optional(Type.Array(BulkAction)),
-	checkable: Type.Optional(Type.String()),
-	reorder: Type.Optional(
-		Type.Object({
-			within: Type.Optional(Type.Boolean()),
-			across: Type.Optional(Type.Boolean()),
+	select: opt(unsafe({ type: "string", enum: ["single", "multi"] })),
+	bulkActions: opt(arr(BulkAction)),
+	checkable: opt(str()),
+	reorder: opt(
+		obj({
+			within: opt(bool()),
+			across: opt(bool()),
 		}),
 	),
-	children: Type.Optional(Type.String()),
-	numbered: Type.Optional(Type.Boolean()),
-	onMove: Type.Optional(Type.String()),
-	onCheck: Type.Optional(Type.String()),
-	onActivate: Type.Optional(Type.Ref("Action")),
-	columns: Type.Optional(
-		Type.Array(
-			Type.Object({
-				field: Type.String(),
+	children: opt(str()),
+	numbered: opt(bool()),
+	onMove: opt(str()),
+	onCheck: opt(str()),
+	onActivate: opt({ $ref: "#/$defs/Action" }),
+	columns: opt(
+		arr(
+			obj({
+				field: str(),
 				label: BindableString,
-				format: Type.Optional(Format),
-				cell: Type.Optional(
-					Type.Unsafe({ type: "string", enum: ["text", "meter", "badge"] }),
+				format: opt(Format),
+				cell: opt(
+					unsafe({ type: "string", enum: ["text", "meter", "badge"] }),
 				),
-				sortable: Type.Optional(Type.Boolean()),
-				priority: Type.Optional(Type.Unsafe({ type: "string", enum: ["high", "low"] })),
-				width: Type.Optional(Size),
+				sortable: opt(bool()),
+				priority: opt(unsafe({ type: "string", enum: ["high", "low"] })),
+				width: opt(Size),
 			}),
 		),
 	),
-	time: Type.Optional(
-		Type.Object({
-			start: Type.String(),
-			end: Type.Optional(Type.String()),
-			allDay: Type.Optional(Type.String()),
-			range: Type.Unsafe({ type: "string", enum: ["month", "week", "day", "agenda"] }),
-			onResize: Type.Optional(Type.String()),
-			onCreate: Type.Optional(Type.String()),
+	time: opt(
+		obj({
+			start: str(),
+			end: opt(str()),
+			allDay: opt(str()),
+			range: unsafe({ type: "string", enum: ["month", "week", "day", "agenda"] }),
+			onResize: opt(str()),
+			onCreate: opt(str()),
 		}),
 	),
-	overflow: Type.Optional(Type.Unsafe({ type: "string", enum: ["wrap", "scroll"] })),
-});
+	overflow: opt(unsafe({ type: "string", enum: ["wrap", "scroll"] })),
+}, { open: true });
 
 // ─── fields (spec §5.6) ───────────────────────────────────────────────────
 
-const TextField = Type.Object({
+const TextField = obj({
 	...FieldBase,
-	type: Type.Literal("text"),
-	kind: Type.Optional(
-		Type.Unsafe({ type: "string", enum: ["plain", "search", "email", "url"] }),
+	type: lit("text"),
+	kind: opt(
+		unsafe({ type: "string", enum: ["plain", "search", "email", "url"] }),
 	),
-	suggest: Type.Optional(Type.Ref("Binding")),
-});
+	suggest: opt({ $ref: "#/$defs/Binding" }),
+}, { open: true });
 
-const LongtextField = Type.Object({
+const LongtextField = obj({
 	...FieldBase,
-	type: Type.Literal("longtext"),
-	syntax: Type.Optional(
-		Type.Unsafe({ type: "string", enum: ["plain", "markdown", "code"] }),
+	type: lit("longtext"),
+	syntax: opt(
+		unsafe({ type: "string", enum: ["plain", "markdown", "code"] }),
 	),
-	lang: Type.Optional(Type.String()),
-	rows: Type.Optional(Type.Integer()),
-	fill: Type.Optional(Type.Boolean()),
-});
+	lang: opt(str()),
+	rows: opt(int()),
+	fill: opt(bool()),
+}, { open: true });
 
-const NumberField = Type.Object({
+const NumberField = obj({
 	...FieldBase,
-	type: Type.Literal("number"),
-	step: Type.Optional(Type.Number()),
-	format: Type.Optional(Format),
-});
+	type: lit("number"),
+	step: opt(num()),
+	format: opt(Format),
+}, { open: true });
 
-const ToggleField = Type.Object({
+const ToggleField = obj({
 	...FieldBase,
-	type: Type.Literal("toggle"),
-	default: Type.Optional(Type.Boolean()),
-});
+	type: lit("toggle"),
+	default: opt(bool()),
+}, { open: true });
 
-const ChoiceField = Type.Object({
+const ChoiceField = obj({
 	...FieldBase,
-	type: Type.Literal("choice"),
-	options: Type.Union([Type.Array(ChoiceOption), Type.Ref("Binding")]),
-	multi: Type.Optional(Type.Boolean()),
-	presentation: Type.Optional(Type.Literal("dropdown")),
-	allowOther: Type.Optional(Type.Object({ label: Type.Optional(Type.String()) })),
-});
+	type: lit("choice"),
+	options: union([arr(ChoiceOption), { $ref: "#/$defs/Binding" }]),
+	multi: opt(bool()),
+	presentation: opt(lit("dropdown")),
+	allowOther: opt(obj({ label: opt(str()) })),
+}, { open: true });
 
-const DateField = Type.Object({
+const DateField = obj({
 	...FieldBase,
-	type: Type.Literal("date"),
-});
+	type: lit("date"),
+}, { open: true });
 
-const DatetimeField = Type.Object({
+const DatetimeField = obj({
 	...FieldBase,
-	type: Type.Literal("datetime"),
-});
+	type: lit("datetime"),
+}, { open: true });
 
-const DaterangeField = Type.Object({
+const DaterangeField = obj({
 	...FieldBase,
-	type: Type.Literal("daterange"),
-	presets: Type.Optional(
-		Type.Array(
-			Type.Object({ id: Type.String(), label: Type.String(), duration: Type.String() }),
+	type: lit("daterange"),
+	presets: opt(
+		arr(
+			obj({ id: str(), label: str(), duration: str() }),
 		),
 	),
-});
+}, { open: true });
 
-const SecretField = Type.Object({
+const SecretField = obj({
 	...FieldBase,
-	type: Type.Literal("secret"),
-});
+	type: lit("secret"),
+}, { open: true });
 
-const FileField = Type.Object({
+const FileField = obj({
 	...FieldBase,
-	type: Type.Literal("file"),
-	accept: Type.Optional(Type.String()),
-	maxBytes: Type.Optional(Type.Integer()),
-	multi: Type.Optional(Type.Boolean()),
-	onUpload: Type.String(),
-});
+	type: lit("file"),
+	accept: opt(str()),
+	maxBytes: opt(int()),
+	multi: opt(bool()),
+	onUpload: str(),
+}, { open: true });
 
-const ListField = Type.Object({
+const ListField = obj({
 	...FieldBase,
-	type: Type.Literal("list"),
+	type: lit("list"),
 	item: AnyObject,
-	reorder: Type.Optional(Type.Boolean()),
-});
+	reorder: opt(bool()),
+}, { open: true });
 
-const EntriesField = Type.Object({
+const EntriesField = obj({
 	...FieldBase,
-	type: Type.Literal("entries"),
-	shape: Type.Unsafe({ type: "string", enum: ["array", "table"] }),
-	item: Type.Array(AnyObject),
-	summary: Type.Array(Type.String()),
-	key: Type.Optional(Type.String()),
-	keyLabel: Type.Optional(Type.String()),
-	reorder: Type.Optional(Type.Boolean()),
-});
+	type: lit("entries"),
+	shape: unsafe({ type: "string", enum: ["array", "table"] }),
+	item: arr(AnyObject),
+	summary: arr(str()),
+	key: opt(str()),
+	keyLabel: opt(str()),
+	reorder: opt(bool()),
+}, { open: true });
 
-const VariantField = Type.Object({
+const VariantField = obj({
 	...FieldBase,
-	type: Type.Literal("variant"),
-	discriminator: Type.String(),
-	options: Type.Array(
-		Type.Object({
-			id: Type.String(),
-			label: Type.String(),
-			children: Type.Array(AnyObject),
+	type: lit("variant"),
+	discriminator: str(),
+	options: arr(
+		obj({
+			id: str(),
+			label: str(),
+			children: arr(AnyObject),
 		}),
 	),
-});
+}, { open: true });
 
-const FormBlock = Type.Object({
+const FormBlock = obj({
 	...BlockBase,
-	type: Type.Literal("form"),
-	bind: Type.String(),
-	mode: Type.Unsafe({ type: "string", enum: ["submit", "live", "inline"] }),
-	onSubmit: Type.Optional(Type.String()),
-	submitLabel: Type.Optional(BindableString),
-	turn: Type.Optional(Type.Boolean()),
-	children: Type.Array(AnyObject),
-});
+	type: lit("form"),
+	bind: str(),
+	mode: unsafe({ type: "string", enum: ["submit", "live", "inline"] }),
+	onSubmit: opt(str()),
+	submitLabel: opt(BindableString),
+	turn: opt(bool()),
+	children: arr(AnyObject),
+}, { open: true });
 
 // ─── compiling one validator per node kind ────────────────────────────────
 
@@ -678,9 +694,18 @@ const DEFS = {
 	ActionButton,
 } as const;
 
-/** Compile one schema as the root of its own cyclic definition set. */
-function compileSelf(self: Parameters<typeof Type.Cyclic>[0][string]): Validator {
-	return Compile(Type.Cyclic({ ...DEFS, Self: self }, "Self"));
+/**
+ * Compile one schema as the root of its own definition set.
+ *
+ * The node schemas reference each other by name (`{ $ref: "#/$defs/Tone" }`,
+ * `{ $ref: "#/$defs/Action" }`) and recurse through `AnyObject` child slots, so each
+ * compile is a document whose `$defs` holds the shared atoms plus THIS node,
+ * and whose root is a `$ref` to it. That is the document shape
+ * `Type.Cyclic(...).toJSON()` produced, and `compile` resolves it natively
+ * (local `$ref`s, `$defs`, and a self-referencing tree).
+ */
+function compileSelf(self: JsonSchema): Validator {
+	return compile({ $defs: { ...DEFS, Self: self }, $ref: "#/$defs/Self" });
 }
 
 /** One compiled validator per block type, keyed by its `type` literal. */

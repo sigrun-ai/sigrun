@@ -76,9 +76,9 @@ export const NPM_TIMEOUT_MS = 120_000;
  * Runtime modules the HOST ships that extension packages may import bare.
  * Extension packages declare these devDependencies-only (the
  * provider-plugins dependency posture: pi-ai/pi-durable ship with sigrun,
- * and typebox ships as sigrun's OWN direct dependency (pi-durable 1.5.0:
- * pi-ai no longer carries or re-exports it) — structural typing at runtime,
- * never identity), and npm never installs a dependency's devDependencies,
+ * and pi-schema ships as sigrun's OWN direct dependency (pi-durable 1.5.0
+ * dropped the TypeBox re-export; pi-schema replaced it) — structural typing at
+ * runtime, never identity), and npm never installs a dependency's devDependencies,
  * so a package installed into the packages dir cannot resolve them on its
  * own. {@link ensureHostModuleLinks} links sigrun's own copies into the
  * packages dir's node_modules so the dynamic import of such a package
@@ -106,6 +106,15 @@ export const HOST_RUNTIME_MODULES: readonly string[] = [
 	// '@earendil-works/pi-codemode'". Linked like the other Earendil host
 	// modules so the extension resolves the copy the host actually runs.
 	"@earendil-works/pi-codemode",
+	// pi-schema is the schema library every tool/published-hook contract is
+	// typed through since the TypeBox -> pi-schema migration: extensions import
+	// its builders and `JsonSchema`, so a packages-dir install must resolve the
+	// copy the host runs (structural typing at runtime, one copy in the tree).
+	"@earendil-works/pi-schema",
+	// NOT the schema library this host uses — but every schema contract accepts
+	// ANY JSON Schema object, so a third-party extension may still build its
+	// schemas with TypeBox and import it bare. Linked for the same reason as the
+	// others: a packages-dir install cannot resolve the host's copy on its own.
 	"typebox",
 	// The shared workspace is host-shipped too (wire + access contracts
 	// every extension family type against; @sigrun/recall is the first

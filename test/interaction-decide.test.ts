@@ -52,7 +52,7 @@ import {
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createModels } from "@earendil-works/pi-ai/models";
-import { Type } from "typebox";
+import { map, obj, str } from "@earendil-works/pi-schema";
 import { loadConfig } from "../src/config.js";
 import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
 import { createServer } from "../src/server/index.js";
@@ -1093,11 +1093,11 @@ describe(
 				name: "guarded_write",
 				description:
 					"Gated test tool: the gate must hold this until decided.",
-				parameters: Type.Object({
-					path: Type.String({
+				parameters: obj({
+					path: str({
 						description: "Path the tool pretends to write.",
 					}),
-				}),
+				}, { open: true }),
 				async execute(args: { path: string }) {
 					guardedRan = true;
 					return {

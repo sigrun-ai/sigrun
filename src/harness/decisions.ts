@@ -1,5 +1,5 @@
 /**
- * Warden Task 5: the decision-provider core — typebox schemas for the
+ * Warden Task 5: the decision-provider core — JSON schemas for the
  * decision wire shape, request/answer validators, and the pure
  * {@link buildDecisionRegistry} (fixture-testable; the loader/boot
  * wiring lands in Task 6). The wire TYPES live in
@@ -11,10 +11,21 @@
  * credential (scrubbed) nor the submitted request.
  */
 
-import { Type } from "typebox";
-import type { TSchema } from "typebox";
-import { Compile } from "typebox/compile";
-import type { Validator } from "typebox/compile";
+import {
+	arr,
+	compile,
+	int,
+	lit,
+	map,
+	nul,
+	num,
+	obj,
+	opt,
+	str,
+	union,
+	unknown as anyValue,
+	type Validator,
+} from "@earendil-works/pi-schema";
 import {
 	DECISION_MAX_BYTES,
 	DECISION_MAX_QUESTIONS,
@@ -34,14 +45,14 @@ import type { Locality } from "./locality.js";
 // depth/self-reference aren't expressible without a recursive builder the
 // pi-ai Type mirror doesn't carry, so deep validation happens in
 // `assertJsonValue` below (the wire contract is strict JSON).
-const JsonValue: TSchema = Type.Unknown();
+const JsonValue = anyValue();
 
 /** The depth/self-reference bound for {@link assertJsonValue}. */
 const JSON_MAX_DEPTH = 64;
 
 /**
  * Throw unless `value` is a strict-JSON value (finite numbers,
- * plain objects/arrays only). The typebox schema admits unknowns;
+ * plain objects/arrays only). The schema admits unknowns;
  * this pass keeps the wire contract strict.
  */
 function assertJsonValue(value: unknown, path: string, depth: number): void {
@@ -70,71 +81,71 @@ function assertJsonValue(value: unknown, path: string, depth: number): void {
 	throw new Error(`${path}: not a JSON value`);
 }
 
-const NoulQuestion = Type.Object({
-	type: Type.Literal("noul"),
-	instructions: Type.Optional(JsonValue),
-	criteria: Type.Optional(
-		Type.Union([
-			Type.Object({
-				true: Type.Optional(JsonValue),
-				false: Type.Optional(JsonValue),
+const NoulQuestion = obj({
+	type: lit("noul"),
+	instructions: opt(JsonValue),
+	criteria: opt(
+		union([
+			obj({
+				true: opt(JsonValue),
+				false: opt(JsonValue),
 			}),
-			Type.Null(),
+			nul(),
 		]),
 	),
 });
 
-const ChoiceQuestion = Type.Object({
-	type: Type.Literal("choice"),
-	instructions: Type.Optional(JsonValue),
-	criteria: Type.Record(Type.String(), Type.Union([JsonValue, Type.Null()])),
+const ChoiceQuestion = obj({
+	type: lit("choice"),
+	instructions: opt(JsonValue),
+	criteria: map(union([JsonValue, nul()])),
 });
 
-const ScoreQuestion = Type.Object({
-	type: Type.Literal("score"),
-	instructions: Type.Optional(JsonValue),
-	criteria: Type.Array(JsonValue),
+const ScoreQuestion = obj({
+	type: lit("score"),
+	instructions: opt(JsonValue),
+	criteria: arr(JsonValue),
 });
 
-const DecisionQuestionSchema = Type.Union([NoulQuestion, ChoiceQuestion, ScoreQuestion]);
+const DecisionQuestionSchema = union([NoulQuestion, ChoiceQuestion, ScoreQuestion]);
 
-const DecisionRequestSchema = Type.Object({
-	state: Type.Union([Type.String(), Type.Record(Type.String(), JsonValue), Type.Array(JsonValue)]),
-	questions: Type.Record(Type.String(), DecisionQuestionSchema),
+const DecisionRequestSchema = obj({
+	state: union([str(), map(JsonValue), arr(JsonValue)]),
+	questions: map(DecisionQuestionSchema),
 });
 
-const Probability = Type.Number({ minimum: 0, maximum: 1 });
+const Probability = num({ minimum: 0, maximum: 1 });
 
-const DecisionAnswerSchema = Type.Union([
-	Type.Object({ type: Type.Literal("noul"), noul: Probability }),
-	Type.Object({
-		type: Type.Literal("choice"),
-		choice: Type.String(),
+const DecisionAnswerSchema = union([
+	obj({ type: lit("noul"), noul: Probability }),
+	obj({
+		type: lit("choice"),
+		choice: str(),
 		confidence: Probability,
-		probabilities: Type.Record(Type.String(), Probability),
+		probabilities: map(Probability),
 	}),
-	Type.Object({
-		type: Type.Literal("score"),
-		score: Type.Number(),
+	obj({
+		type: lit("score"),
+		score: num(),
 		confidence: Probability,
-		probabilities: Type.Record(Type.String(), Probability),
-		legend: Type.Optional(Type.Record(Type.String(), JsonValue)),
+		probabilities: map(Probability),
+		legend: opt(map(JsonValue)),
 	}),
 ]);
 
-const DecisionAnswersSchema = Type.Object({
-	answers: Type.Record(Type.String(), DecisionAnswerSchema),
-	usage: Type.Optional(
-		Type.Object({
-			input_tokens: Type.Union([Type.Integer(), Type.Null()]),
-			output_tokens: Type.Union([Type.Integer(), Type.Null()]),
+const DecisionAnswersSchema = obj({
+	answers: map(DecisionAnswerSchema),
+	usage: opt(
+		obj({
+			input_tokens: union([int(), nul()]),
+			output_tokens: union([int(), nul()]),
 		}),
 	),
-	model: Type.Optional(Type.String()),
+	model: opt(str()),
 });
 
-const requestValidator = Compile(DecisionRequestSchema);
-const answersValidator = Compile(DecisionAnswersSchema);
+const requestValidator = compile(DecisionRequestSchema);
+const answersValidator = compile(DecisionAnswersSchema);
 
 export type DecisionRequestValidation =
 	| { ok: true; request: DecisionRequest }
@@ -142,8 +153,8 @@ export type DecisionRequestValidation =
 
 function describeErrors(validator: Validator, value: unknown): { path: string; message: string }[] {
 	const out: { path: string; message: string }[] = [];
-	for (const err of validator.Errors(value)) {
-		out.push({ path: err.instancePath, message: err.message ?? "invalid" });
+	for (const err of validator.errors(value)) {
+		out.push({ path: err.path, message: err.message || "invalid" });
 	}
 	return out.length > 0 ? out : [{ path: "", message: "invalid" }];
 }
@@ -157,12 +168,12 @@ function questionEntries(value: unknown): [string, unknown][] {
 
 /**
  * Validate an unknown value as a {@link DecisionRequest}: schema shape
- * first (`invalid_request`, errors carry `instancePath`), then the
+ * first (`invalid_request`, errors carry a JSON-pointer `path`), then the
  * limits (`over_limits`) — the built-in caps, narrowed by the model's
  * declared `limits`.
  */
 export function validateDecisionRequest(value: unknown, limits?: DecisionLimits): DecisionRequestValidation {
-	if (!requestValidator.Check(value)) {
+	if (!requestValidator.check(value)) {
 		return { ok: false, code: "invalid_request", errors: describeErrors(requestValidator, value) };
 	}
 	// The WHOLE request (state + questions) must be strict JSON — a
@@ -282,7 +293,7 @@ export function validateDecisionAnswers(
 	request: DecisionRequest,
 	value: unknown,
 ): { ok: true; answers: DecisionAnswers } | { ok: false; error: string } {
-	if (!answersValidator.Check(value)) {
+	if (!answersValidator.check(value)) {
 		const first = describeErrors(answersValidator, value)[0];
 		return { ok: false, error: `answers fail the wire schema at ${first?.path ?? ""}: ${first?.message ?? "invalid"}` };
 	}

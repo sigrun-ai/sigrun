@@ -8,7 +8,7 @@
  * fails here before any channel renders it.
  */
 
-import { Type } from "typebox";
+import { arr, bool, int, lit, map, obj, str, union } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import type {
 	ChoiceField,
@@ -535,21 +535,21 @@ describe("generateForm", () => {
 	});
 
 	it("a TypeBox Type.Object schema generates the same form as its JSON", () => {
-		const schema = Type.Object({
-			name: Type.String({ title: "Name" }),
-			count: Type.Integer({ minimum: 0, maximum: 10 }),
-			enabled: Type.Boolean(),
-			mode: Type.Union([Type.Literal("a"), Type.Literal("b")]),
-			transport: Type.Union([
-				Type.Object({ kind: Type.Literal("http"), url: Type.String() }, { title: "HTTP" }),
-				Type.Object({ kind: Type.Literal("command"), command: Type.String() }, { title: "Command" }),
+		const schema = obj({
+			name: str({ title: "Name" }),
+			count: int({ minimum: 0, maximum: 10 }),
+			enabled: bool(),
+			mode: union([lit("a"), lit("b")]),
+			transport: union([
+				obj({ kind: lit("http"), url: str() }, { title: "HTTP" }),
+				obj({ kind: lit("command"), command: str() }, { title: "Command" }),
 			]),
-			tags: Type.Array(Type.String()),
-			nested: Type.Object(
-				{ inner: Type.String() },
+			tags: arr(str()),
+			nested: obj(
+				{ inner: str() },
 				{ title: "Nested" },
 			),
-		});
+		}, { open: true });
 		// SAFETY: a TypeBox schema IS a JSON Schema object; the cast only
 		// adds the index signature the structural view requires.
 		const fromTypeBox = generate(schema as unknown as JsonSchema);

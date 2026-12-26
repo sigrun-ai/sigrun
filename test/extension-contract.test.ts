@@ -65,10 +65,11 @@ describe("@sigrun/sigrun/extension (the documented contract type)", () => {
 			expect(
 				specifier.startsWith("@earendil-works/pi-durable") ||
 					specifier.startsWith("@earendil-works/pi-ai") ||
-					// pi-durable 1.5.0: pi-ai no longer re-exports Type/TSchema —
-					// the contract's schema types come from typebox (a core
-					// dependency the loader host-links for extensions).
-					specifier === "typebox" ||
+					// The contract's schema types: pi-schema's `JsonSchema` is what
+					// pi-durable 1.12.0 accepts for tool parameters and published-hook
+					// schemas (replacing TypeBox's `TSchema`). A core dependency the
+					// loader host-links for extensions.
+					specifier.startsWith("@earendil-works/pi-schema") ||
 					specifier.startsWith("@sigrun/shared/"),
 				`disallowed import "${specifier}" in dist/extension.d.ts`,
 			).toBe(true);

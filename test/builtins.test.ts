@@ -40,7 +40,7 @@ import {
 	type ToolExecutionApi,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { Type } from "typebox";
+import { map, obj } from "@earendil-works/pi-schema";
 import type { SigrunHost } from "../src/extension.js";
 import { loadConfig, type SigrunConfig } from "../src/config.js";
 import { openHarness, type OpenedHarness } from "../src/harness/boot.js";
@@ -321,7 +321,7 @@ function perUserProbe(deferred: boolean): ToolRegistration {
 	return defineTool({
 		name: "acme_probe",
 		description: "Alice's synthetic per-user probe",
-		parameters: Type.Object({}),
+		parameters: obj({}, { open: true }),
 		// pi-durable 1.9.0: the `codemode` section lists TOOLS SCRIPT-ONLY calls
 		// can reach; a tool the model is offered is named by its declaration
 		// (inlineBudget defaults to 0) instead, so the callers split decides

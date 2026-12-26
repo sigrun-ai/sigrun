@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test, vi } from "vitest";
-import { Type } from "typebox";
+import { obj, str, unknown as anySchema } from "@earendil-works/pi-schema";
 import {
 	buildPublishedHookRegistry,
 	PUBLISHED_HOOK_MAX_BYTES,
@@ -28,7 +28,7 @@ function hook(
 ): PublishedHook {
 	return {
 		name,
-		input: Type.Object({ text: Type.String() }),
+		input: obj({ text: str() }, { open: true }),
 		run,
 		...over,
 	};
@@ -109,7 +109,7 @@ describe("call", () => {
 	test("rejected for an unstringifiable payload (path \"\")", async () => {
 		const run = vi.fn(async () => "value");
 		const r = registry([
-			decl("ext-a", false, hook("memory.recall", run, { input: Type.Any() })),
+			decl("ext-a", false, hook("memory.recall", run, { input: anySchema() })),
 		]);
 		const cyclic: Record<string, unknown> = {};
 		cyclic.self = cyclic;
@@ -136,7 +136,7 @@ describe("call", () => {
 			decl(
 				"ext-a",
 				false,
-				hook("memory.recall", async () => 42, { output: Type.String() }),
+				hook("memory.recall", async () => 42, { output: str() }),
 			),
 		]);
 		const result = await r.call("ext-b", "memory.recall", { text: "hi" });
@@ -206,7 +206,7 @@ describe("call", () => {
 		let r: PublishedHookRegistry;
 		const self: PublishedHook = {
 			name: "loop.self",
-			input: Type.Object({ text: Type.String() }),
+			input: obj({ text: str() }, { open: true }),
 			async run(payload, call) {
 				maxDepth += 1;
 				const inner = await r.call(call.caller, "loop.self", payload);
@@ -321,7 +321,7 @@ describe("ownership", () => {
 	});
 
 	test("get returns the owner's schemas", () => {
-		const output = Type.String();
+		const output = str();
 		const r = registry([decl("ext-a", false, hook("memory.recall", async () => "v", { output }))]);
 		const got = r.get("memory.recall");
 		expect(got?.provider).toBe("ext-a");

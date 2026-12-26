@@ -28,7 +28,8 @@
  *   every authenticated principal.
  */
 
-import { Errors } from "typebox/schema";
+import { compile } from "@earendil-works/pi-schema";
+import { formats } from "@earendil-works/pi-schema/formats";
 import { isSuperuser } from "../auth/principal.js";
 import type { ChoiceOption, JsonObject, JsonValue, Tree } from "@sigrun/shared/blocks";
 import type {
@@ -1087,32 +1088,32 @@ function schemaError(
 		}
 		return result;
 	};
-	const [valid, errors] = Errors(schema, project(values, schema));
-	if (valid) return undefined;
+	const validator = compile(schema, { formats, unresolvedRefs: "reject" });
+	const projected = project(values, schema);
+	if (validator.check(projected)) return undefined;
+	const errors = validator.errors(projected);
 	// additionalProperties: false (Task 4's overridesSchema sets it at every
-	// object level) reports instancePath "" — name the OFFENDING KEY from
-	// the error's params so the save's error.field identifies it. Only a
-	// root `false` opts in: a table's additionalProperties SCHEMA also
-	// emits the keyword, and its more specific leaf error must win.
+	// object level) rejects the offending KEY; pi-schema reports that at the
+	// KEY's own path ("/servers/bad"), so the last segment of the path IS the
+	// offending key. Only a root `false` opts in: a table's additionalProperties
+	// SCHEMA also emits the keyword, and its more specific leaf error must win.
 	const additionalError = schema.additionalProperties === false
 		? errors.find((error) => error.keyword === "additionalProperties")
 		: undefined;
 	const first = additionalError ?? errors.find(
 		(error) => error.keyword !== "oneOf" && error.keyword !== "anyOf",
 	) ?? errors[0];
-	const additional = additionalError === undefined
-		? undefined
-		: (additionalError.params as { additionalProperties?: unknown }).additionalProperties;
-	if (Array.isArray(additional) && typeof additional[0] === "string") {
+	const additional = additionalError?.path.split("/").filter((s) => s.length > 0).at(-1);
+	if (additional !== undefined) {
 		return {
 			ok: false,
 			error: {
 				message: first?.message ?? "invalid settings",
-				field: additional[0],
+				field: additional,
 			},
 		};
 	}
-	const match = fieldForPointer(first?.instancePath ?? "", fields);
+	const match = fieldForPointer(first?.path ?? "", fields);
 	return {
 		ok: false,
 		error: {
@@ -1120,7 +1121,7 @@ function schemaError(
 				? first?.message ?? "invalid settings"
 				: `${match.label} ${first?.message ?? "invalid settings"}`
 					+ (match.rest.length > 0 ? ` (${match.rest.join(" › ")})` : ""),
-			field: match?.name ?? first?.instancePath ?? "",
+			field: match?.name ?? first?.path ?? "",
 		},
 	};
 }

@@ -21,7 +21,7 @@ import {
 	type ToolExecutionApi,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { Type } from "typebox";
+import { map, obj } from "@earendil-works/pi-schema";
 import { afterAll, describe, expect, test, vi } from "vitest";
 import { loadConfig, type SigrunConfig } from "../src/config.js";
 import type { SigrunHost } from "../src/extension.js";
@@ -95,7 +95,7 @@ function probe(name = "acme_probe", execute = vi.fn(async () => ({
 	return defineTool({
 		name,
 		description: "Per-user probe",
-		parameters: Type.Object({}),
+		parameters: obj({}, { open: true }),
 		execute,
 	});
 }

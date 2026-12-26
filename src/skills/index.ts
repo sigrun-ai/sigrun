@@ -62,7 +62,7 @@
  */
 
 import type { Context } from "@earendil-works/chord/context";
-import { Type } from "typebox";
+import { obj, str } from "@earendil-works/pi-schema";
 import {
 	defineExtension,
 	defineTool,
@@ -602,11 +602,14 @@ function buildLoadSkillTool(opts: SkillsOptions) {
 		name: "load_skill",
 		description:
 			"Load one skill's full instructions by name, as listed in the skills section.",
-		parameters: Type.Object({
-			name: Type.String({
-				description: "The skill name exactly as listed in the skills section.",
-			}),
-		}),
+		parameters: obj(
+			{
+				name: str({
+					description: "The skill name exactly as listed in the skills section.",
+				}),
+			},
+			{ open: true },
+		),
 		async execute(
 			args: { name: string },
 			api: ToolExecutionApi,

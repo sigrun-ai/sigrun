@@ -135,7 +135,8 @@ import {
 	RESERVED_CORE_SECTION_KEYS,
 	RESERVED_EXTENSION_SLUGS,
 } from "./reserved-sections.js";
-import { Compile } from "typebox/compile";
+import { compile } from "@earendil-works/pi-schema";
+import { formats } from "@earendil-works/pi-schema/formats";
 import { slugifyName } from "./stores.js";
 import {
 	PUBLISHED_HOOK_NAME,
@@ -1121,8 +1122,8 @@ function validatePublishedHooks(
 		// Compile ONCE here: a schema that fails to compile quarantines the
 		// extension at load, so the registry build never sees one.
 		try {
-			Compile(hook.input as never);
-			if (hook.output !== undefined) Compile(hook.output as never);
+			compile(hook.input, { formats });
+			if (hook.output !== undefined) compile(hook.output, { formats });
 		} catch (err) {
 			throw new Error(
 				`extension factory returned a published hook "${name}" whose schema fails to compile: ${err instanceof Error ? err.message : String(err)}`,
@@ -2297,7 +2298,7 @@ function nearestModuleManifest(dir: string, name: string): string | undefined {
  * Two resolution forms, in order: `<name>/package.json` (explicit, and
  * the only form for manifest-less trees), falling back to the module
  * ENTRY + nearest manifest above it — some host modules' exports maps
- * (pi-ai, typebox) do not expose the `./package.json` subpath, which
+ * (pi-ai) do not expose the `./package.json` subpath, which
  * `require.resolve("<name>/package.json")"` reports as
  * ERR_PACKAGE_PATH_NOT_EXPORTED even though the package itself resolves
  * fine; without the fallback those modules would be invisible to the
@@ -2385,7 +2386,7 @@ function checkHostModules(moduleDir: string): void {
 
 /**
  * The Earendil host modules whose DECLARED peer ranges the loader checks.
- * Other peers (typebox and @sigrun/sigrun) have different compatibility
+ * Other peers (@sigrun/sigrun) have different compatibility
  * contracts and are deliberately outside this guard.
  */
 const DECLARED_PEER_MODULES = [

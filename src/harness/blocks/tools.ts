@@ -32,7 +32,7 @@
  * default subscriber set is empty, so nothing is lost by not wiring it.
  */
 
-import { Type } from "typebox";
+import { arr, obj, str, unknown as unknownValue } from "@earendil-works/pi-schema";
 import type { HostEventWire } from "@sigrun/shared/views";
 import {
 	defineExtension,
@@ -129,19 +129,22 @@ export const showBlocksTool = defineTool({
 		"Show the user an interactive UI (tables, charts, forms, lists) in the conversation. " +
 		"The result is the plain-text projection of the surface plus its entryId; keep that entryId to update the surface later. " +
 		ACTION_SENTENCE,
-	parameters: Type.Object({
-		title: Type.String({
-			description: "The surface's title, shown in the channel's header.",
-		}),
-		tree: Type.Unknown({
-			description:
-				"The block tree {v: 1, root: Block} — the chat subset (no page root, no secret fields; at most 200 blocks).",
-		}),
-		data: Type.Unknown({
-			description:
-				"The initial data object the tree's bindings point into (a JSON object).",
-		}),
-	}),
+	parameters: obj(
+		{
+			title: str({
+				description: "The surface's title, shown in the channel's header.",
+			}),
+			tree: unknownValue({
+				description:
+					"The block tree {v: 1, root: Block} — the chat subset (no page root, no secret fields; at most 200 blocks).",
+			}),
+			data: unknownValue({
+				description:
+					"The initial data object the tree's bindings point into (a JSON object).",
+			}),
+		},
+		{ open: true },
+	),
 	async execute(args, api, context) {
 		// Validate first (§8.1): an invalid tree appends NOTHING. Handler
 		// names are free labels in chat — no `handlers` set.
@@ -218,14 +221,17 @@ export const updateBlocksTool = defineTool({
 		"Apply data ops (set/remove/insert/move) to one of this conversation's block surfaces (by its entryId) and see the surface's CURRENT text projection. " +
 		"Ops apply to current data — if the user has reordered things since you last looked, index-based ops land on the new indexes. " +
 		ACTION_SENTENCE,
-	parameters: Type.Object({
-		entryId: Type.String({
-			description: "The entryId show_blocks returned.",
-		}),
-		ops: Type.Array(Type.Unknown(), {
-			description: "The DataOps to apply, in order.",
-		}),
-	}),
+	parameters: obj(
+		{
+			entryId: str({
+				description: "The entryId show_blocks returned.",
+			}),
+			ops: arr(unknownValue(), {
+				description: "The DataOps to apply, in order.",
+			}),
+		},
+		{ open: true },
+	),
 	async execute(args, api, context) {
 		const parsed = parseEntryId(args.entryId);
 		if (parsed === undefined) {
@@ -237,7 +243,7 @@ export const updateBlocksTool = defineTool({
 		// element must carry a known op tag; anything else is a recoverable
 		// model error naming the element's index.
 		const elements = args.ops as unknown[];
-		// SAFETY: the schema admits unknown elements (typebox cannot express
+		// SAFETY: the schema admits unknown elements (the schema cannot express
 		// the DataOp union without duplicating it); the loop below validates
 		// each element's op tag, and applyOps re-validates every path — an
 		// element that is not a DataOp shape is a tool error, never a

@@ -14,7 +14,7 @@
 import { defineExtension, section } from "@earendil-works/pi-durable";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import { createProvider } from "@earendil-works/pi-ai";
-import { Type } from "typebox";
+import { obj, str } from "@earendil-works/pi-schema";
 import type { Provider } from "@earendil-works/pi-ai";
 import type {
 	Access,
@@ -269,8 +269,8 @@ void hint.at;
 const recallEcho: PublishedHook = {
 	name: "recall.echo",
 	description: "echo the text back",
-	input: Type.Object({ text: Type.String() }),
-	output: Type.Object({ echo: Type.String() }),
+	input: obj({ text: str() }, { open: true }),
+	output: obj({ echo: str() }, { open: true }),
 	run: async (payload: unknown, call: PublishedHookCall) => {
 		const caller: string = call.caller;
 		const user: string | undefined = call.user;

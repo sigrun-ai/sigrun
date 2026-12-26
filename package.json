@@ -46,6 +46,7 @@
 		"@earendil-works/chord": "1.12.0",
 		"@earendil-works/pi-ai": "1.12.0",
 		"@earendil-works/pi-durable": "1.12.0",
+		"@earendil-works/pi-schema": "1.12.0",
 		"@earendil-works/pi-tui": "^1.12.0",
 		"@fastify/static": "^11.0.0",
 		"@sigrun/ext-codemode": "file:../sigrun-ext-codemode",
@@ -55,12 +56,12 @@
 		"@sigrun/ext-tool-search": "file:../sigrun-ext-tool-search",
 		"@sigrun/oauth": "file:../sigrun-ext-oauth",
 		"@sigrun/shared": "0.24.0",
+		"@sigrun/tui": "0.24.0",
 		"croner": "^11.2.1",
 		"fastify": "^5.12.7",
 		"semver": "^7.8.5",
 		"sharp": "^0.35.5",
-		"typebox": "1.3.27",
-		"@sigrun/tui": "0.24.0"
+		"typebox": "1.3.27"
 	},
 	"bundleDependencies": [
 		"@sigrun/shared"

@@ -387,33 +387,17 @@ export const VIEW_SCHEMA: Shape = {
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
 																		"action": {
 																			"kind": "object",
 																			"fields": {
-																				"anyOf": {
+																				"enum": {
 																					"kind": "array",
 																					"variants": [
 																						{
-																							"kind": "object",
-																							"fields": {
-																								"type": {
-																									"kind": "string"
-																								},
-																								"const": {
-																									"kind": "string"
-																								}
-																							}
+																							"kind": "string"
 																						}
 																					]
 																				},
@@ -502,19 +486,11 @@ export const VIEW_SCHEMA: Shape = {
 																		"overlay_root": {
 																			"kind": "object",
 																			"fields": {
-																				"anyOf": {
+																				"enum": {
 																					"kind": "array",
 																					"variants": [
 																						{
-																							"kind": "object",
-																							"fields": {
-																								"type": {
-																									"kind": "string"
-																								},
-																								"const": {
-																									"kind": "string"
-																								}
-																							}
+																							"kind": "string"
 																						}
 																					]
 																				},
@@ -535,6 +511,14 @@ export const VIEW_SCHEMA: Shape = {
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -663,14 +647,6 @@ export const VIEW_SCHEMA: Shape = {
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -702,6 +678,14 @@ export const VIEW_SCHEMA: Shape = {
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -819,14 +803,6 @@ export const VIEW_SCHEMA: Shape = {
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -857,6 +833,14 @@ export const VIEW_SCHEMA: Shape = {
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -1069,14 +1053,6 @@ export const VIEW_SCHEMA: Shape = {
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -1092,6 +1068,14 @@ export const VIEW_SCHEMA: Shape = {
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -1111,14 +1095,6 @@ export const VIEW_SCHEMA: Shape = {
 															"fields": {
 																"type": {
 																	"kind": "string"
-																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
 																},
 																"properties": {
 																	"kind": "object",
@@ -1146,6 +1122,14 @@ export const VIEW_SCHEMA: Shape = {
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}

@@ -225,33 +225,17 @@
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
 																		"action": {
 																			"kind": "object",
 																			"fields": {
-																				"anyOf": {
+																				"enum": {
 																					"kind": "array",
 																					"variants": [
 																						{
-																							"kind": "object",
-																							"fields": {
-																								"type": {
-																									"kind": "string"
-																								},
-																								"const": {
-																									"kind": "string"
-																								}
-																							}
+																							"kind": "string"
 																						}
 																					]
 																				},
@@ -340,19 +324,11 @@
 																		"overlay_root": {
 																			"kind": "object",
 																			"fields": {
-																				"anyOf": {
+																				"enum": {
 																					"kind": "array",
 																					"variants": [
 																						{
-																							"kind": "object",
-																							"fields": {
-																								"type": {
-																									"kind": "string"
-																								},
-																								"const": {
-																									"kind": "string"
-																								}
-																							}
+																							"kind": "string"
 																						}
 																					]
 																				},
@@ -373,6 +349,14 @@
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -501,14 +485,6 @@
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -540,6 +516,14 @@
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -657,14 +641,6 @@
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -695,6 +671,14 @@
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -907,14 +891,6 @@
 																"type": {
 																	"kind": "string"
 																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
-																},
 																"properties": {
 																	"kind": "object",
 																	"fields": {
@@ -930,6 +906,14 @@
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}
@@ -949,14 +933,6 @@
 															"fields": {
 																"type": {
 																	"kind": "string"
-																},
-																"required": {
-																	"kind": "array",
-																	"variants": [
-																		{
-																			"kind": "string"
-																		}
-																	]
 																},
 																"properties": {
 																	"kind": "object",
@@ -984,6 +960,14 @@
 																			}
 																		}
 																	}
+																},
+																"required": {
+																	"kind": "array",
+																	"variants": [
+																		{
+																			"kind": "string"
+																		}
+																	]
 																}
 															}
 														}

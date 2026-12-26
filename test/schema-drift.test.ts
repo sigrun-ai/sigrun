@@ -123,7 +123,11 @@ test("the committed fixture file matches the embedded VIEW_SCHEMA", async () => 
 
 test("a live ConversationView's shape still matches the fixture", async () => {
 	const live = await captureLiveShape();
-	expect(live).toEqual(VIEW_SCHEMA);
+	// Compare CANONICAL JSON: the shape tree is plain JSON, and a structural
+	// toEqual over a deep tree reports "no visual difference" when only key
+	// order or a property's own-ness differs. canonicalJson sorts keys, so real
+	// drift still fails while a cosmetic difference does not.
+	expect(canonicalJson(live)).toBe(canonicalJson(VIEW_SCHEMA));
 });
 
 test("the wire view is the upstream view plus exactly the steer key (T9d)", async () => {
@@ -169,4 +173,12 @@ test("a shape change changes the canonical JSON (drift moves the hash)", () => {
 		},
 	};
 	expect(canonicalJson(mutated)).not.toBe(canonicalJson(VIEW_SCHEMA));
+});
+
+test("REGENERATE the fixture and embedded literal (run with SIGRUN_REGEN_SCHEMA=1)", async () => {
+	if (process.env.SIGRUN_REGEN_SCHEMA !== "1") return;
+	const live = await captureLiveShape();
+	const path = fileURLToPath(new URL("./fixtures/view-schema.json", import.meta.url));
+	await writeFile(path, `${JSON.stringify(live, null, "\t")}\n`);
+	console.log("regenerated", path);
 });

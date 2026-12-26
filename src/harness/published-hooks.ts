@@ -12,9 +12,8 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { Compile } from "typebox/compile";
-import type { Validator } from "typebox/compile";
-import type { TSchema } from "typebox";
+import { compile, type JsonSchema, type Validator } from "@earendil-works/pi-schema";
+import { formats } from "@earendil-works/pi-schema/formats";
 import type { ConversationId } from "@earendil-works/pi-durable";
 import type {
 	PublishedHook,
@@ -44,7 +43,7 @@ interface Entry {
 }
 
 export interface PublishedHookRegistry {
-	get(name: string): { provider: string; input: TSchema; output?: TSchema } | undefined;
+	get(name: string): { provider: string; input: JsonSchema; output?: JsonSchema } | undefined;
 	call(
 		caller: string,
 		name: string,
@@ -64,8 +63,8 @@ function errorMessage(err: unknown): string {
 
 function describeErrors(validator: Validator, value: unknown): { path: string; message: string }[] {
 	const out: { path: string; message: string }[] = [];
-	for (const err of validator.Errors(value)) {
-		out.push({ path: err.instancePath, message: err.message ?? "invalid" });
+	for (const err of validator.errors(value)) {
+		out.push({ path: err.path, message: err.message || "invalid" });
 	}
 	return out.length > 0 ? out : [{ path: "", message: "invalid" }];
 }
@@ -103,8 +102,8 @@ export function buildPublishedHookRegistry(
 		}
 		owners.set(hook.name, {
 			declaration,
-			input: Compile(hook.input),
-			output: hook.output !== undefined ? Compile(hook.output) : undefined,
+			input: compile(hook.input, { formats }),
+			output: hook.output !== undefined ? compile(hook.output, { formats }) : undefined,
 		});
 	}
 
@@ -157,7 +156,7 @@ export function buildPublishedHookRegistry(
 			};
 		}
 
-		if (!entry.input.Check(payload)) {
+		if (!entry.input.check(payload)) {
 			return { status: "rejected", provider, errors: describeErrors(entry.input, payload) };
 		}
 
@@ -231,7 +230,7 @@ export function buildPublishedHookRegistry(
 			};
 		}
 
-		if (entry.output && !entry.output.Check(value)) {
+		if (entry.output && !entry.output.check(value)) {
 			const first = describeErrors(entry.output, value)[0];
 			return {
 				status: "failed",

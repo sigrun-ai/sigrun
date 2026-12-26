@@ -14,7 +14,8 @@
  * override when the key is marked and set, else the system value.
  */
 
-import { Errors } from "typebox/schema";
+import { compile } from "@earendil-works/pi-schema";
+import { formats } from "@earendil-works/pi-schema/formats";
 import type { JsonValue } from "@sigrun/shared/blocks";
 import {
 	ENV_KEYWORD,
@@ -181,7 +182,7 @@ export function applyOverrides(
 		const override = valueAtKey(stored, key);
 		if (override === undefined || override === null) continue;
 		const property = propertyAtKey(schema, key);
-		if (property !== undefined && Errors(context, property, override)[0] === true) {
+		if (property !== undefined && compile(property, { formats }).check(override)) {
 			setAtKey(effective, key, override);
 		} else {
 			warn(key);

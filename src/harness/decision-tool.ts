@@ -19,7 +19,7 @@
  * structuredOutput without one).
  */
 
-import { Type } from "typebox";
+import { bool, map, obj, opt, str, union, unknown } from "@earendil-works/pi-schema";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import type { ToolExecutionResult } from "@earendil-works/pi-durable";
 import type { DecisionResult } from "@sigrun/shared/decisions";
@@ -58,23 +58,25 @@ export function buildDecisionEvaluateTool(deps: {
 			"dedicated decision model. Every question is a `noul` (a probability), a `choice` over " +
 			"labels, or a `score` over ordered levels — include a no-match option (for example " +
 			"\"none of the above\") in every choice so the judge is never forced.",
-		parameters: Type.Object({
-			state: Type.Union([Type.String(), Type.Unknown()], {
+		parameters: obj({
+			// `state` accepts any strict-JSON value, so this object stays open:
+			// TypeBox's Type.Object was, and the tool's args are validated.
+			state: union([str(), unknown()], {
 				description: "The state the judgments run over (a string or any strict-JSON value).",
 			}),
-			questions: Type.Record(Type.String(), Type.Unknown(), {
+			questions: map(unknown(), {
 				description: "Question key → the question ({type, instructions?, criteria}).",
 			}),
-			model: Type.Optional(
-				Type.String({
+			model: opt(
+				str({
 					description:
 						"A decision model as `provider/model`; the default resolves from settings.",
 				}),
 			),
 		}),
-		structuredOutputSchema: Type.Object(
-			{ ok: Type.Boolean() },
-			{ additionalProperties: true },
+		structuredOutputSchema: obj(
+			{ ok: bool() },
+			{ open: true },
 		),
 		async execute(args): Promise<ToolExecutionResult> {
 			const enabled = deps.settings.read().decisions?.tool === true;
