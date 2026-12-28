@@ -33,7 +33,7 @@
  * read the list route, which snapshots the index and then the records.
  */
 
-import { defineDoc, defineDocFamily } from "@earendil-works/pi-durable";
+import { defineDoc, defineDocFamily, defineSignal } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type {
@@ -103,6 +103,33 @@ export function asStoredInteractionRecord(
 	// body's structural naming; a validated tree is that JSON.
 	return value as unknown as Readonly<StoredInteractionRecord>;
 }
+
+/**
+ * The signal a settling interaction delivers to the task that parked on it.
+ *
+ * A tool seeds a record with its own `parkedTaskId` and parks; whoever settles
+ * the record delivers THIS signal under the callId, which wakes that task. The
+ * value is deliberately thin — the callId and the terminal status — because the
+ * woken tool must re-read its own record: a signal says "look again", never
+ * "here is the answer". That keeps one authority (the record) instead of two.
+ *
+ * `version` is the value shape's, not the record's: a later change to what a
+ * wake carries needs a new version here, never a silent reinterpretation.
+ */
+export const INTERACTION_SETTLED_SIGNAL_NAME = "sigrun.interaction.settled";
+
+export const InteractionSettled = defineSignal({
+	name: INTERACTION_SETTLED_SIGNAL_NAME,
+	version: 1,
+	schema: {
+		type: "object",
+		properties: {
+			callId: { type: "string" },
+			status: { type: "string" },
+		},
+		required: ["callId", "status"],
+	},
+});
 
 /** The interaction record doc family: one record per callId, per conversation. */
 export const InteractionDoc: ConversationDocFamilyToken<
@@ -220,6 +247,12 @@ export function validateInteraction(value: unknown): string | null {
 	if (r.declinedVia !== undefined && r.declinedVia !== "button" && r.declinedVia !== "message") {
 		return "declinedVia must be 'button' or 'message'";
 	}
+	if (
+		r.parkedTaskId !== undefined &&
+		(typeof r.parkedTaskId !== "number" || !Number.isInteger(r.parkedTaskId) || r.parkedTaskId < 1)
+	) {
+		return "parkedTaskId must be a positive integer when present";
+	}
 	if (r.body !== undefined) {
 		// Ruling 16 (no compatibility layer): legacy-shaped bodies (objects
 		// keyed text/options/fields/diff rather than {v, root}) fail HERE,
@@ -273,6 +306,48 @@ export function indexPending(
 	const current = draft.pending[key] ?? [];
 	if (!current.includes(callId)) {
 		draft.pending[key] = [...current, callId];
+	}
+}
+
+/**
+ * Wake the task parked on a record that just became terminal.
+ *
+ * Call this AFTER the settling commit resolves, never inside it: the signal is
+ * its own commit (`harness.signal()`), and a wake that landed before the record
+ * was durable could run the tool against a record that still said pending. The
+ * order is what makes the record authoritative — the woken tool re-reads it.
+ *
+ * Failures are NOT propagated: settling an interaction must succeed even when
+ * the waiter is gone (a restart, a cancelled turn, an older seed with no
+ * `parkedTaskId`). A `closed`/`not_found` answer means exactly that, and the
+ * caller has nothing to do about it.
+ */
+export async function wakeParked(
+	harness: {
+		signal(
+			taskId: never,
+			token: typeof InteractionSettled,
+			key: string,
+			value: { callId: string; status: string },
+			context: Context,
+		): Promise<unknown>;
+	},
+	record: { readonly parkedTaskId?: number; readonly callId: string; readonly status: string },
+	context: Context,
+): Promise<void> {
+	if (record.parkedTaskId === undefined) return;
+	try {
+		await harness.signal(
+			record.parkedTaskId as never,
+			InteractionSettled,
+			record.callId,
+			{ callId: record.callId, status: record.status },
+			context,
+		);
+	} catch (error) {
+		console.warn(
+			`interactions: waking the task parked on ${record.callId} failed: ${String(error)}`,
+		);
 	}
 }
 
@@ -588,10 +663,25 @@ export async function declinePendingOnMessage(
 	now: number,
 	context: Context,
 ): Promise<readonly string[]> {
-	return await harness.commit(
-		(tx) => declinePendingInTx(tx, conversationId, user, now),
-		context,
-	);
+	// Collect the parked tasks while the decline commits: the record is the
+	// only place the id lives, and it is read in the same transaction that
+	// settles it.
+	const parked: Array<{ callId: string; parkedTaskId?: number }> = [];
+	const declined = await harness.commit(async (tx) => {
+		const ids = await declinePendingInTx(tx, conversationId, user, now);
+		for (const callId of ids) {
+			const record = await tx.doc(InteractionDoc, conversationId, callId, callId);
+			parked.push({ callId, parkedTaskId: record.parkedTaskId });
+		}
+		return ids;
+	}, context);
+	// AFTER the commit, exactly as the answer and decline routes do: a message
+	// that declines an open question must wake the task waiting on it, or the
+	// call stays parked with nobody left to settle it.
+	for (const record of parked) {
+		await wakeParked(harness, { ...record, status: "skipped" }, context);
+	}
+	return declined;
 }
 
 /**

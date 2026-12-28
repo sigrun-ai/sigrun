@@ -50,6 +50,7 @@ import {
 	asInteractionRecord,
 	indexSettled,
 	maskedAnswerValues,
+	wakeParked,
 	sweepSecretDelivery,
 	type InteractionRecord,
 } from "../../harness/interactions.js";
@@ -306,6 +307,9 @@ export function registerInteractionRoutes(
 					found: true,
 					applied: true,
 					answer: stored,
+					// Read BEFORE applyAnswer mutates the draft beyond the answer:
+					// the seeded id is what the parked tool reported.
+					parkedTaskId: draft.parkedTaskId,
 				} as const;
 			}, BACKGROUND_CONTEXT);
 			if (!committed.found) {
@@ -314,6 +318,14 @@ export function registerInteractionRoutes(
 			if (!committed.applied) {
 				return await reply.code(404).send({ error: "not_pending" });
 			}
+			// AFTER the commit: wake the task parked on this record. The signal is
+			// its own commit, and the tool re-reads the record it just settled, so
+			// the record — not the signal — is what carries the answer.
+			await wakeParked(
+				ctx.opened.harness,
+				{ parkedTaskId: committed.parkedTaskId, callId, status: "answered" },
+				BACKGROUND_CONTEXT,
+			);
 			return {
 				callId,
 				status: "answered",
@@ -365,10 +377,19 @@ export function registerInteractionRoutes(
 				const index = await tx.doc(InteractionsIndexDoc);
 				indexSettled(index, conversation.id, callId);
 				sweepSecretDelivery(conversation.id, callId);
-				return { found: true, outcome } as const;
+				return { found: true, outcome, parkedTaskId: draft.parkedTaskId } as const;
 			}, BACKGROUND_CONTEXT);
 			if (!committed.found) {
 				return await reply.code(404).send({ error: "no_such_interaction" });
+			}
+			if (committed.found && committed.outcome === "declined") {
+				// A decline is a terminal settle like an answer: wake the parked
+				// task AFTER the commit so it re-reads the record.
+				await wakeParked(
+					ctx.opened.harness,
+					{ parkedTaskId: committed.parkedTaskId, callId, status: "skipped" },
+					BACKGROUND_CONTEXT,
+				);
 			}
 			if (committed.outcome === "not_pending") {
 				return await reply.code(404).send({ error: "not_pending" });

@@ -47,7 +47,11 @@ import type {
 	JsonObject,
 	ModelRef,
 	Page,
+	SignalKey,
+	SignalResult,
+	SignalToken,
 	SubmissionId,
+	TaskId,
 } from "@earendil-works/pi-durable";
 import type { Access, Sharing } from "@sigrun/shared/access";
 import type { EmbeddingResult } from "@sigrun/shared/embeddings";
@@ -1587,6 +1591,70 @@ export interface SigrunHost {
 		callId: string,
 		context: HandlerContext,
 	): Promise<Readonly<InteractionRecord> | undefined>;
+	/**
+	 * Deliver a signal to a PARKED task (`ToolPark`, pi-durable 1.12).
+	 *
+	 * The seam for a tool whose work finishes outside its own invocation: a
+	 * question a human answers minutes later, a delivery receipt another
+	 * process writes. The tool parks with `{ signals: [TOKEN.key(key)] }` and
+	 * stores `api.taskId` in its checkpoint; whoever settles the outside fact
+	 * calls `deliver()` with that id, and the parked call runs again with
+	 * `api.checkpoint` set. A parked call holds no invocation, so it does not
+	 * keep a process awake.
+	 *
+	 * Core owns no signal VALUES: `token` comes from the extension's own
+	 * `defineSignal()`, so the schema, the version and any migration stay with
+	 * the extension that owns the meaning. Results are pi-durable's:
+	 * `delivered`, `duplicate` (the key already holds a value), `invalid` (not
+	 * JSON or not matching the token's schema), `closed` (the task ended, is
+	 * abort-marked, or the key expired), `not_found` (no such task).
+	 *
+	 * Delivering is DURABLE, not a callback: a value that arrives before the
+	 * park is kept and wakes the task immediately, and a wake that finds the
+	 * task gone reports `closed` rather than failing. The woken tool must still
+	 * treat its own stored record as authoritative — a signal says "look
+	 * again", not "here is the answer".
+	 */
+	readonly signals: {
+		deliver<T>(
+			taskId: TaskId,
+			token: SignalToken<T>,
+			key: string,
+			value: T,
+			context: HandlerContext,
+		): Promise<SignalResult>;
+		/**
+		 * The key to park on for an interaction record's settle, and the value a
+		 * settle delivers — spelled here so a consumer never needs core's token.
+		 *
+		 * Usage: seed the record with `parkedTaskId: api.taskId`, then
+		 * `return { kind: "sleep", signals: [host.signals.interactionKey(api.callId)], checkpoint }`.
+		 * Settling the record by ANY path (the answer route, the decline route,
+		 * `settleInteraction`, an extension) wakes it — the consumer does not
+		 * deliver anything itself.
+		 */
+		interactionKey(callId: string): SignalKey<unknown>;
+		/**
+		 * Wake the task parked on an interaction record, as the settle routes do.
+		 *
+		 * This is the ONE call a host needs: it resolves the record's
+		 * `parkedTaskId`, delivers the interaction-settled signal with core's own
+		 * token, and reports whether anything was listening. It exists so a
+		 * caller — an extension settling a record through a path core does not
+		 * own, or a test driving a park — never has to hold the token.
+		 *
+		 * `woken: false` covers every reason nothing resumed: the record has no
+		 * parked task, the task already ended, or it is a different task now. All
+		 * are ordinary; none is an error, because settling must never depend on a
+		 * waiter still being runnable.
+		 */
+		wake(
+			conversationId: ConversationId,
+			callId: string,
+			context: HandlerContext,
+		): Promise<{ readonly woken: boolean }>;
+	};
+
 	/** Fully replace one ambient surface's state (write = replacement); the key must be unowned or yours. */
 	setAmbient(
 		conversationId: ConversationId,

@@ -21,7 +21,11 @@ import type { Context } from "@earendil-works/chord/context";
 import type {
 	ConversationId,
 	Harness,
+	SignalKey,
+	SignalResult,
+	SignalToken,
 	SubmissionId,
+	TaskId,
 	ToolRegistration,
 } from "@earendil-works/pi-durable";
 import type {
@@ -63,7 +67,9 @@ import {
 	applyDecline,
 	asInteractionRecord,
 	indexPending,
+	InteractionSettled,
 	indexSettled,
+	wakeParked,
 	sweepSecretDelivery,
 	takeSecretDelivery,
 	validateInteraction,
@@ -196,6 +202,22 @@ export interface SeamHost {
 		callId: string,
 		context: Context,
 	): Promise<Readonly<InteractionRecord> | undefined>;
+	/** Deliver a signal to a parked task (see {@link SigrunHost.signals}). */
+	readonly signals: {
+		deliver<T>(
+			taskId: TaskId,
+			token: SignalToken<T>,
+			key: string,
+			value: T,
+			context: Context,
+		): Promise<SignalResult>;
+		interactionKey(callId: string): SignalKey<unknown>;
+		wake(
+			conversationId: ConversationId,
+			callId: string,
+			context: Context,
+		): Promise<{ readonly woken: boolean }>;
+	};
 	/**
 	 * Fully replace one ambient surface's state (write = replacement). The
 	 * key must be unowned or owned by THIS extension; a body-less write
@@ -870,7 +892,8 @@ export function createSeamHost(
 		async answerInteraction(conversationId, callId, answer, context, opts) {
 			context = toDurableContext(context);
 			const h = await harness(context);
-			return await h.commit(async (tx) => {
+			let parkedTaskId: number | undefined;
+			const applied = await h.commit(async (tx) => {
 				const draft = await tx.doc(
 					InteractionDoc,
 					conversationId,
@@ -893,9 +916,17 @@ export function createSeamHost(
 				if (applied) {
 					const index = await tx.doc(InteractionsIndexDoc);
 					indexSettled(index, conversationId, callId);
+					parkedTaskId = draft.parkedTaskId;
 				}
 				return applied;
 			}, context);
+			// AFTER the commit: the record is durable, so the woken task re-reads
+			// it. A `closed`/`not_found` delivery means the waiter is gone, which
+			// is not this caller's problem.
+			if (applied) {
+				await wakeParked(h, { parkedTaskId, callId, status: "answered" }, context);
+			}
+			return applied;
 		},
 
 		async settleInteraction(conversationId, callId, status, context) {
@@ -906,7 +937,8 @@ export function createSeamHost(
 			// delete a delivery that still belongs to a live answer record
 			// (a no-op settle on an already-answered record must not eat the
 			// winner's unread secret).
-			return await h.commit(async (tx) => {
+			let parkedTaskId: number | undefined;
+			const settled = await h.commit(async (tx) => {
 				const draft = await tx.doc(
 					InteractionDoc,
 					conversationId,
@@ -922,8 +954,13 @@ export function createSeamHost(
 				const index = await tx.doc(InteractionsIndexDoc);
 				indexSettled(index, conversationId, callId);
 				sweepSecretDelivery(conversationId, callId);
+				parkedTaskId = draft.parkedTaskId;
 				return true;
 			}, context);
+			if (settled) {
+				await wakeParked(h, { parkedTaskId, callId, status }, context);
+			}
+			return settled;
 		},
 
 		async declineInteraction(conversationId, callId, context, opts) {
@@ -996,6 +1033,48 @@ export function createSeamHost(
 				...record,
 				answer: { values: delivery.values },
 			};
+		},
+
+		signals: {
+			/**
+			 * A thin wrapper over `harness.signal()`: core moves the value and
+			 * reports the result, and never learns what it means. The token's
+			 * schema is the extension's, so an invalid value is refused by
+			 * pi-durable before it reaches the parked task.
+			 */
+			async deliver(taskId, token, key, value, context) {
+				context = toDurableContext(context);
+				const h = await harness(context);
+				return await h.signal(taskId, token, key, value, context);
+			},
+			// The key only; the TOKEN stays core's, so a consumer parks on a key
+			// it can name without holding the signal definition.
+			interactionKey(callId) {
+				return InteractionSettled.key(callId);
+			},
+			async wake(conversationId, callId, context) {
+				context = toDurableContext(context);
+				// Read the record directly: the seam's own snapshot member is a
+				// one-shot SECRET-consuming read, which a wake must not be.
+				const h = await harness(context);
+				// The non-consuming read: a wake must never consume a secret
+				// delivery that belongs to the owning extension.
+				const stored = await h.snapshot(
+					InteractionDoc,
+					conversationId,
+					callId,
+					context,
+				);
+				if (stored?.parkedTaskId === undefined) return { woken: false };
+				const result = await h.signal(
+					stored.parkedTaskId as never,
+					InteractionSettled,
+					callId,
+					{ callId, status: stored.status } as never,
+					context,
+				);
+				return { woken: result === "delivered" || result === "duplicate" };
+			},
 		},
 
 		async setAmbient(conversationId, record, context) {

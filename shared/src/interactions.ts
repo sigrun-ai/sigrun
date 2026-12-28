@@ -85,4 +85,15 @@ export type InteractionRecord = {
 	readonly body?: Tree;
 	/** Opaque extension-owned payload; rendered collapsed, never interpreted. */
 	readonly details?: JsonObject;
+	/**
+	 * The task to WAKE when this record settles (pi-durable 1.12 parks).
+	 *
+	 * A tool that seeds a record and then parks stamps its own `api.taskId`
+	 * here, so whoever settles the record — the answer route, the decline
+	 * route, an extension — can deliver a signal to that exact task. Absent for
+	 * a record no parked call is waiting on (an older seed, or a caller that
+	 * polls its record instead), which makes the wake a NO-OP rather than an
+	 * error: settling must never depend on a task still being runnable.
+	 */
+	readonly parkedTaskId?: number;
 }
