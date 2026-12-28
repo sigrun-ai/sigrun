@@ -14,8 +14,8 @@ type: application
 #            core version), and re-derived from package.json at the tagged
 #            commit by the release workflow — not checked against
 #            `version` (they are deliberately independent).
-version: 0.25.0
-appVersion: "0.25.0"
+version: 0.26.0
+appVersion: "0.26.0"
 keywords:
   - assistant
   - agent

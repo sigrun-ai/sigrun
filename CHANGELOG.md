@@ -5,6 +5,45 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.26.0] - 2026-12-28
+
+### Added
+
+- **`host.signals` — a seam for waking a PARKED tool.** pi-durable 1.12 lets
+  `execute()` return `{ kind: "sleep", signals?, checkpoint? }` instead of a
+  result; the call runs again once woken, and a parked call holds no
+  invocation (so it neither occupies a tool slot nor reports the process
+  active). `signals.deliver()` wraps `harness.signal()`, and core owns no
+  signal VALUES: a consumer defines its own token with `defineSignal()`, so the
+  schema, the version and any migration stay with the extension that owns the
+  meaning.
+- `signals.interactionKey(callId)` and `signals.wake(conversationId, callId)`:
+  an extension seeds an interaction record with `parkedTaskId: api.taskId` and
+  parks on the key; settling the record by ANY path wakes that task. `wake()`
+  exists so a caller never needs core's token, which `./extension` cannot
+  export (it is types-only).
+- `InteractionRecord.parkedTaskId` (validated: a positive integer when
+  present).
+
+### Changed
+
+- Every interaction settle path now wakes the parked task: the answer route,
+  the decline route, `answerInteraction`/`settleInteraction`/
+  `declineInteraction` on the seam host, and `declinePendingOnMessage` (a typed
+  chat message declining an open question). The signal is delivered AFTER the
+  settling commit resolves, so the woken tool re-reads a record that already
+  says what happened — the record stays the only authority, and a delivery to
+  a task that is gone is `closed`/`not_found` rather than an error.
+
+### Fixed
+
+- `memory-honcho`'s failing view test: it made six real reader calls against
+  `example.invalid`, each allowing the full fetch timeout, so a blackholing
+  resolver could never finish inside the test's budget. It now uses the
+  factory's existing `createReader` injection seam with a stub.
+- `ext-gateway`'s delivery worker left `inFlight` set after the first kick, so
+  it meant "has ever kicked" rather than "is busy".
+
 ## [0.25.0] - 2026-12-26
 
 ### Changed
